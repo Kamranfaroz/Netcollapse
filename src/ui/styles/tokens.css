@@ -162,6 +162,19 @@ select:focus-visible {
   color: #ff8ca0;
 }
 
+.sys-btn.good {
+  border-color: rgba(110, 231, 168, 0.55);
+  color: var(--ok);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sys-btn.good:hover {
+    border-color: var(--ok);
+    background: rgba(110, 231, 168, 0.14);
+    color: #fff;
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .sys-btn.danger:hover {
     border-color: var(--crit);
@@ -391,7 +404,7 @@ select:focus-visible {
 .inspector {
   position: absolute;
   top: 12px;
-  right: 12px;
+  left: 12px;
   width: 228px;
   background: rgba(12, 17, 36, 0.96);
   border: 1px solid var(--ac);

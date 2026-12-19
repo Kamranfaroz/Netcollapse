@@ -48,6 +48,9 @@ export interface StageCanvasProps {
   onSelectNode: (nodeId: string | null) => void;
   onSlowNode: (nodeId: string) => void;
   onCrashNode: (nodeId: string) => void;
+  onFastNode?: (nodeId: string) => void;
+  onFixNode?: (nodeId: string) => void;
+  allowControls?: boolean;
   rateLimiterEnabled: boolean;
   cacheCoalescing: boolean;
   /** Mutable packet queue drained smoothly by the stage's rAF loop. */
@@ -65,6 +68,9 @@ export function StageCanvas({
   onSelectNode,
   onSlowNode,
   onCrashNode,
+  onFastNode,
+  onFixNode,
+  allowControls = true,
   rateLimiterEnabled,
   cacheCoalescing,
   pendingPacketsRef,
@@ -240,8 +246,26 @@ export function StageCanvas({
 
   const sourceStress = Math.min(1, sample.rps / 220);
 
+  // Close inspector on Escape key for clean keyboard UX.
+  useEffect(() => {
+    if (!selectedNodeId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onSelectNode(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedNodeId, onSelectNode]);
+
   return (
-    <div className="stage-container">
+    <div
+      className="stage-container"
+      onClick={(e) => {
+        if (!selectedNodeId) return;
+        const target = e.target as Element | null;
+        if (target?.closest('.inspector') || target?.closest('.hit-body')) return;
+        onSelectNode(null);
+      }}
+    >
       <svg
         className="stage-svg"
         viewBox="0 0 980 430"
@@ -428,24 +452,38 @@ export function StageCanvas({
             <dt>LATENCY ×</dt><dd>{selectedNode.latencyFactor.toFixed(1)}×</dd>
             <dt>STRESS</dt><dd>{selectedVisual.stress.toFixed(2)}</dd>
           </dl>
-          <div className="panel-row">
-            <button
-              type="button"
-              className="sys-btn danger"
-              style={{ flex: 1 }}
-              onClick={() => onSlowNode(selectedNode.id)}
-            >
-              SLOW 6×
-            </button>
-            <button
-              type="button"
-              className="sys-btn danger"
-              style={{ flex: 1 }}
-              onClick={() => onCrashNode(selectedNode.id)}
-            >
-              CRASH 8S
-            </button>
-          </div>
+          {allowControls && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+              <button
+                type="button"
+                className="sys-btn good"
+                onClick={() => onFastNode?.(selectedNode.id)}
+              >
+                FAST 2×
+              </button>
+              <button
+                type="button"
+                className="sys-btn good"
+                onClick={() => onFixNode?.(selectedNode.id)}
+              >
+                FIX
+              </button>
+              <button
+                type="button"
+                className="sys-btn danger"
+                onClick={() => onSlowNode(selectedNode.id)}
+              >
+                SLOW 6×
+              </button>
+              <button
+                type="button"
+                className="sys-btn danger"
+                onClick={() => onCrashNode(selectedNode.id)}
+              >
+                CRASH 8S
+              </button>
+            </div>
+          )}
         </aside>
       )}
     </div>

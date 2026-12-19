@@ -297,6 +297,17 @@ export function App() {
                 playSimEventSfx('chaos');
                 syncNow();
               }}
+              onFastNode={(id) => {
+                engineRef.current.boostNode(id, 2, 12);
+                playSimEventSfx('scale-up');
+                syncNow();
+              }}
+              onFixNode={(id) => {
+                engineRef.current.fixNode(id);
+                playUiAckSfx();
+                syncNow();
+              }}
+              allowControls
               rateLimiterEnabled={Boolean(snapshot.defences.rateLimiter?.enabled)}
               cacheCoalescing={Boolean(snapshot.defences.cacheCoalescing)}
               pendingPacketsRef={pendingPacketsRef}

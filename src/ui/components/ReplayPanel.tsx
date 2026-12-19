@@ -371,6 +371,7 @@ export function ReplayPanel({ showBubbles, reducedMotion }: ReplayPanelProps) {
           onSelectNode={() => {}}
           onSlowNode={() => {}}
           onCrashNode={() => {}}
+          allowControls={false}
           rateLimiterEnabled={false}
           cacheCoalescing={false}
           pendingPacketsRef={pendingPacketsRef}

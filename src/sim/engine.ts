@@ -453,9 +453,9 @@ export class SimulationEngine {
       nodeId,
     );
     this.schedule(this.nowS + durationS, () => {
+      if (!this.activeFaults.delete(faultId)) return;
       node.latencyMultipliers.delete(faultId);
       this.recomputeNodeLatencyFactor(node);
-      this.activeFaults.delete(faultId);
       this.logEvent('injection', 'info', `${node.config.label ?? nodeId} latency recovered`, nodeId);
     });
     return faultId;
@@ -493,12 +493,89 @@ export class SimulationEngine {
       nodeId,
     );
     this.schedule(this.nowS + durationS, () => {
+      if (!this.activeFaults.delete(faultId)) return;
       node.crashCount = Math.max(0, node.crashCount - 1);
       if (node.crashCount === 0 && node.status === 'crashed') {
         node.status = 'ok';
         this.logEvent('injection', 'info', `${node.config.label ?? nodeId} restored`, nodeId);
       }
-      this.activeFaults.delete(faultId);
+    });
+    return faultId;
+  }
+
+  /**
+   * Immediately clears all active latency multipliers, crashes, and queued drops on a node.
+   */
+  public fixNode(nodeId: string): void {
+    const node = this.nodes.get(nodeId);
+    if (!node) {
+      throw new SimConfigError('nodeId', `Unknown node "${nodeId}"`);
+    }
+    const hadFault =
+      node.status === 'crashed' ||
+      node.crashCount > 0 ||
+      node.latencyMultipliers.size > 0;
+
+    node.crashCount = 0;
+    if (node.status === 'crashed') {
+      node.status = 'ok';
+    }
+    node.latencyMultipliers.clear();
+    this.recomputeNodeLatencyFactor(node);
+
+    for (const [faultId, fault] of [...this.activeFaults.entries()]) {
+      if (fault.nodeId === nodeId) {
+        this.activeFaults.delete(faultId);
+        if (this.savedRetryBeforeStorm && this.savedRetryBeforeStorm.faultId === faultId) {
+          this.defences.retry = this.savedRetryBeforeStorm.retry;
+          this.savedRetryBeforeStorm = undefined;
+        }
+      }
+    }
+
+    this.logEvent(
+      'config',
+      'info',
+      hadFault
+        ? `${node.config.label ?? nodeId} fixed — restored to healthy baseline`
+        : `${node.config.label ?? nodeId} verified healthy (1.0x)`,
+      nodeId,
+    );
+  }
+
+  /**
+   * Temporarily accelerates a node by reducing its service time (e.g. factor=0.5 => 2x faster).
+   */
+  public boostNode(nodeId: string, speedupFactor = 2, durationS = 12): number {
+    assertPositiveArg('speedupFactor', speedupFactor);
+    assertPositiveArg('durationS', durationS);
+    const node = this.nodes.get(nodeId);
+    if (!node) {
+      throw new SimConfigError('nodeId', `Unknown node "${nodeId}"`);
+    }
+    const faultId = this.nextFaultId++;
+    const latencyMult = 1 / speedupFactor;
+    node.latencyMultipliers.set(faultId, latencyMult);
+    this.recomputeNodeLatencyFactor(node);
+    this.activeFaults.set(faultId, {
+      id: faultId,
+      kind: 'latency',
+      nodeId,
+      startedAtS: this.nowS,
+      endsAtS: this.nowS + durationS,
+      magnitude: latencyMult,
+    });
+    this.logEvent(
+      'config',
+      'info',
+      `${node.config.label ?? nodeId} boosted ${speedupFactor.toFixed(1)}x faster for ${durationS.toFixed(0)}s`,
+      nodeId,
+    );
+    this.schedule(this.nowS + durationS, () => {
+      if (!this.activeFaults.delete(faultId)) return;
+      node.latencyMultipliers.delete(faultId);
+      this.recomputeNodeLatencyFactor(node);
+      this.logEvent('config', 'info', `${node.config.label ?? nodeId} boost ended`, nodeId);
     });
     return faultId;
   }

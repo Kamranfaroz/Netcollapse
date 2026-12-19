@@ -82,5 +82,31 @@ describe('Config Validation & Hostile Inputs', () => {
     expect(() => engine.advance(-1)).toThrow(SimConfigError);
     expect(() => engine.advance(Number.NaN)).toThrow(SimConfigError);
     expect(() => engine.runUntil(-5)).toThrow(SimConfigError);
+    expect(() => engine.fixNode('missing')).toThrow(SimConfigError);
+    expect(() => engine.boostNode('missing', 2, 10)).toThrow(SimConfigError);
+    expect(() => engine.boostNode('db', 0, 10)).toThrow(SimConfigError);
+  });
+
+  it('fixes crashed/slowed nodes immediately and applies reversible speed boosts', () => {
+    const engine = new SimulationEngine(createEcommerceCheckoutPreset(42));
+    engine.runUntil(1);
+    engine.injectNodeCrash('api-1', 15);
+    engine.injectLatencySpike('api-1', 6, 15);
+    engine.runUntil(1.5);
+    expect(engine.getLatestSample().nodes.find((n) => n.id === 'api-1')?.status).toBe('crashed');
+
+    engine.fixNode('api-1');
+    engine.runUntil(2);
+    const fixed = engine.getLatestSample().nodes.find((n) => n.id === 'api-1');
+    expect(fixed?.status).toBe('ok');
+    expect(fixed?.latencyFactor).toBe(1);
+    expect(engine.getActiveFaults().filter((f) => f.nodeId === 'api-1').length).toBe(0);
+
+    engine.boostNode('api-1', 2, 4);
+    engine.runUntil(2.5);
+    expect(engine.getLatestSample().nodes.find((n) => n.id === 'api-1')?.latencyFactor).toBeCloseTo(0.5, 5);
+    engine.runUntil(7);
+    expect(engine.getLatestSample().nodes.find((n) => n.id === 'api-1')?.latencyFactor).toBe(1);
+    expect(engine.getLatestSample().conservationDelta).toBe(0);
   });
 });

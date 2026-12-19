@@ -369,6 +369,7 @@ export function IncidentView({ showBubbles, reducedMotion, seed }: IncidentViewP
           onSelectNode={setSelectedNodeId}
           onSlowNode={() => {}}
           onCrashNode={() => {}}
+          allowControls={false}
           rateLimiterEnabled={Boolean(def.rateLimiter?.enabled)}
           cacheCoalescing={Boolean(def.cacheCoalescing)}
           pendingPacketsRef={pendingPacketsRef}
