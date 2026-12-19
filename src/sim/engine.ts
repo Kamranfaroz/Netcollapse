@@ -19,7 +19,7 @@ import type {
   SimEventLogEntry,
   VisualPacketEvent,
 } from './types';
-import { assertPositiveArg, validateDefences, validateSimConfig } from './validate';
+import { assertPositiveArg, validateDefences, validateNodeConfig, validateSimConfig } from './validate';
 
 interface SimEvent {
   timeS: number;
@@ -381,6 +381,54 @@ export class SimulationEngine {
     }
     node.config.timeoutS = timeoutS;
     this.logEvent('config', 'info', `${node.config.label ?? nodeId} timeout set to ${(timeoutS * 1000).toFixed(0)}ms`, nodeId);
+  }
+
+  public getNodeConfig(nodeId: string): NodeConfig {
+    const node = this.nodes.get(nodeId);
+    if (!node) {
+      throw new SimConfigError('nodeId', `Unknown node "${nodeId}"`);
+    }
+    return { ...node.config };
+  }
+
+  public updateNodeConfig(
+    nodeId: string,
+    patch: Partial<Pick<NodeConfig, 'workers' | 'serviceRate' | 'queueCap' | 'timeoutS' | 'failRate'>>,
+  ): void {
+    const node = this.nodes.get(nodeId);
+    if (!node) {
+      throw new SimConfigError('nodeId', `Unknown node "${nodeId}"`);
+    }
+    const merged: NodeConfig = {
+      ...node.config,
+      ...patch,
+    };
+    validateNodeConfig(merged, nodeId);
+
+    const prevWorkers = node.config.workers;
+    node.config = merged;
+
+    if (merged.workers > prevWorkers && node.queue.length > 0) {
+      while (node.busy < node.config.workers && node.queue.length > 0) {
+        const next = node.queue.shift()!;
+        if (next.isCancelled()) continue;
+        node.busy += 1;
+        next.start();
+      }
+    }
+
+    const parts: string[] = [];
+    if (patch.workers !== undefined) parts.push(`workers=${merged.workers}`);
+    if (patch.serviceRate !== undefined) parts.push(`μ=${merged.serviceRate}`);
+    if (patch.queueCap !== undefined) parts.push(`qCap=${merged.queueCap}`);
+    if (patch.timeoutS !== undefined) parts.push(`to=${(merged.timeoutS * 1000).toFixed(0)}ms`);
+    if (patch.failRate !== undefined) parts.push(`fail=${((merged.failRate ?? 0) * 100).toFixed(0)}%`);
+    this.logEvent(
+      'config',
+      'info',
+      `${node.config.label ?? nodeId} updated (${parts.join(', ') || 'no changes'})`,
+      nodeId,
+    );
   }
 
   public scaleApiNodesImmediate(targetCount: number): void {

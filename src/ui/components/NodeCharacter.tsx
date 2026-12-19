@@ -349,6 +349,8 @@ export interface NodeCharacterProps {
   selected?: boolean;
   reducedMotion?: boolean;
   onSelect?: (nodeId: string) => void;
+  draggable?: boolean;
+  onBodyPointerDown?: (e: React.PointerEvent<SVGRectElement>) => void;
   /** Optional synthetic snapshot override for the Source node. */
   syntheticBubble?: string;
   syntheticStress?: number;
@@ -366,6 +368,8 @@ export function NodeCharacter({
   selected = false,
   reducedMotion = false,
   onSelect,
+  draggable = false,
+  onBodyPointerDown,
   syntheticBubble,
   syntheticStress,
 }: NodeCharacterProps) {
@@ -576,7 +580,7 @@ export function NodeCharacter({
   return (
     <g transform={`translate(${x - halfW}, ${y - halfH})`}>
       <g
-        className="sprite-group"
+        className={`sprite-group ${draggable ? 'is-draggable' : ''}`}
         data-tier={visual.tier}
         data-status={node?.status ?? 'ok'}
         style={paletteStyle}
@@ -602,6 +606,7 @@ export function NodeCharacter({
           height={hitBox.h}
           fill="transparent"
           pointerEvents="all"
+          onPointerDown={onBodyPointerDown}
         />
 
         {/* Selected indicator: crisp 1px bottom bar beneath floor glow (no enclosing rectangle) */}

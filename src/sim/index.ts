@@ -3,13 +3,15 @@ export { AutoScaler, CircuitBreaker, TokenBucket } from './defences';
 export { MinHeap } from './heap';
 export { normalizeSeed, SeededRng, SimConfigError } from './prng';
 export {
+  buildCustomSimConfig,
+  createCustomArchitectPreset,
   createDefaultDefences,
   createEcommerceCheckoutPreset,
   createPaymentGatewayPreset,
   createReadHeavyCatalogPreset,
   createSingleNodePreset,
 } from './presets';
-export { validateDefences, validateSimConfig } from './validate';
+export { validateDefences, validateNodeConfig, validateSimConfig } from './validate';
 export type {
   ActiveFault,
   AnalyticalStats,

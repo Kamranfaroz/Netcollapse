@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { ActiveFault } from '../../sim';
+import type { ActiveFault, NodeKind } from '../../sim';
 import { RangeSlider } from './Controls';
 
 export interface ChaosPanelProps {
@@ -7,9 +7,16 @@ export interface ChaosPanelProps {
   onBaseRateChange: (rate: number) => void;
   simTimeS: number;
   activeFaults: ActiveFault[];
+  customMode?: boolean;
+  hasDns?: boolean;
+  hasWaf?: boolean;
+  hasLb?: boolean;
+  apiCount?: number;
   hasCache: boolean;
   hasDb: boolean;
   hasExternal: boolean;
+  onToggleNode?: (kind: Exclude<NodeKind, 'source' | 'api'>) => void;
+  onAddApiNode?: () => void;
   onInjectDdos: () => void;
   onInjectRetryStorm: () => void;
   onInjectLatencySpike: (nodeId: string, factor: number) => void;
@@ -23,9 +30,16 @@ export function ChaosPanel({
   onBaseRateChange,
   simTimeS,
   activeFaults,
+  customMode = false,
+  hasDns = false,
+  hasWaf = false,
+  hasLb = false,
+  apiCount = 1,
   hasCache,
   hasDb,
   hasExternal,
+  onToggleNode,
+  onAddApiNode,
   onInjectDdos,
   onInjectRetryStorm,
   onInjectLatencySpike,
@@ -51,6 +65,79 @@ export function ChaosPanel({
 
   return (
     <aside className="side-panel" aria-label="Chaos injectors">
+      {customMode && (
+        <>
+          <div className="sec-bar">
+            <span className="idx">00</span>
+            <span>Architect</span>
+            <span className="rule" />
+          </div>
+          <div className="panel-block">
+            <div className="arch-grid">
+              <button
+                type="button"
+                className={`arch-btn ${hasDns ? 'is-present' : ''}`}
+                onClick={() => onToggleNode?.('dns')}
+              >
+                <span>{hasDns ? '− DNS' : '+ DNS'}</span>
+                <span>{hasDns ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                type="button"
+                className={`arch-btn ${hasWaf ? 'is-present' : ''}`}
+                onClick={() => onToggleNode?.('waf')}
+              >
+                <span>{hasWaf ? '− WAF' : '+ WAF'}</span>
+                <span>{hasWaf ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                type="button"
+                className={`arch-btn ${hasLb ? 'is-present' : ''}`}
+                onClick={() => onToggleNode?.('lb')}
+              >
+                <span>{hasLb ? '− LB' : '+ LB'}</span>
+                <span>{hasLb ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                type="button"
+                className="arch-btn is-present"
+                disabled={apiCount >= 6}
+                onClick={() => onAddApiNode?.()}
+                title="Add another API worker node (up to 6)"
+              >
+                <span>+ API</span>
+                <span className="tabular">{apiCount}/6</span>
+              </button>
+              <button
+                type="button"
+                className={`arch-btn ${hasCache ? 'is-present' : ''}`}
+                onClick={() => onToggleNode?.('cache')}
+              >
+                <span>{hasCache ? '− CACHE' : '+ CACHE'}</span>
+                <span>{hasCache ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                type="button"
+                className={`arch-btn ${hasDb ? 'is-present' : ''}`}
+                onClick={() => onToggleNode?.('db')}
+              >
+                <span>{hasDb ? '− DB' : '+ DB'}</span>
+                <span>{hasDb ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                type="button"
+                className={`arch-btn ${hasExternal ? 'is-present' : ''}`}
+                style={{ gridColumn: '1 / -1' }}
+                onClick={() => onToggleNode?.('external')}
+              >
+                <span>{hasExternal ? '− PAY (3RD PARTY)' : '+ PAY (3RD PARTY)'}</span>
+                <span>{hasExternal ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
       <div className="sec-bar">
         <span className="idx">01</span>
         <span>Chaos Lab</span>

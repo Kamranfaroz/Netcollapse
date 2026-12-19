@@ -1,4 +1,6 @@
+import { SimConfigError } from './prng';
 import type { Defences, NodeConfig, SimConfig } from './types';
+import { validateSimConfig } from './validate';
 
 export function createDefaultDefences(): Defences {
   return {
@@ -190,6 +192,82 @@ export function createReadHeavyCatalogPreset(seed: number | string = 42): SimCon
     revenuePerRequest: 4,
     baselineP95Ms: 60,
   };
+}
+
+export function createCustomArchitectPreset(seed: number | string = 42): SimConfig {
+  const nodes: NodeConfig[] = [
+    { id: 'lb', kind: 'lb', label: 'LB', workers: 6, serviceRate: 450, queueCap: 250, timeoutS: 1.0 },
+    { id: 'api-1', kind: 'api', label: 'API-1', workers: 4, serviceRate: 50, queueCap: 40, timeoutS: 1.5 },
+    { id: 'cache', kind: 'cache', label: 'Cache', workers: 8, serviceRate: 400, queueCap: 150, timeoutS: 0.5 },
+    { id: 'db', kind: 'db', label: 'DB', workers: 4, serviceRate: 25, queueCap: 40, timeoutS: 1.5 },
+  ];
+  return buildCustomSimConfig(nodes, seed, 40, createDefaultDefences());
+}
+
+export function buildCustomSimConfig(
+  nodes: NodeConfig[],
+  seed: number | string,
+  baseRate: number,
+  defences: Defences,
+): SimConfig {
+  if (!Array.isArray(nodes) || nodes.length === 0) {
+    throw new SimConfigError('nodes', 'Custom topology requires at least one node');
+  }
+
+  const clonedNodes = nodes.map((n) => ({ ...n }));
+  const nodeIds = new Set(clonedNodes.map((n) => n.id));
+  const apiNodeIds = clonedNodes.filter((n) => n.kind === 'api').map((n) => n.id);
+  if (apiNodeIds.length === 0) {
+    throw new SimConfigError('pipeline.apiNodeIds', 'Custom topology requires at least one API node');
+  }
+
+  const dnsId = clonedNodes.find((n) => n.kind === 'dns')?.id;
+  const wafId = clonedNodes.find((n) => n.kind === 'waf')?.id;
+  const lbId = clonedNodes.find((n) => n.kind === 'lb')?.id;
+  const cacheId = clonedNodes.find((n) => n.kind === 'cache')?.id;
+  const dbId = clonedNodes.find((n) => n.kind === 'db')?.id;
+  const externalId = clonedNodes.find((n) => n.kind === 'external')?.id;
+
+  const filteredDefences: Defences = {
+    ...defences,
+    retry: { ...defences.retry },
+    ...(defences.rateLimiter ? { rateLimiter: { ...defences.rateLimiter } } : {}),
+    ...(defences.waf ? { waf: { ...defences.waf } } : {}),
+    ...(defences.autoScaler ? { autoScaler: { ...defences.autoScaler } } : {}),
+    circuitBreakers: (defences.circuitBreakers ?? [])
+      .filter((cb) => nodeIds.has(cb.targetNodeId))
+      .map((cb) => ({ ...cb })),
+  };
+
+  const hasDataTier = cacheId !== undefined || dbId !== undefined;
+  const config: SimConfig = {
+    id: 'custom-architect',
+    mode: 'pipeline',
+    seed,
+    nodes: clonedNodes,
+    pipeline: {
+      ...(dnsId !== undefined ? { dnsId } : {}),
+      ...(wafId !== undefined ? { wafId } : {}),
+      ...(lbId !== undefined ? { lbId } : {}),
+      apiNodeIds,
+      ...(cacheId !== undefined ? { cacheId } : {}),
+      ...(dbId !== undefined ? { dbId } : {}),
+      ...(externalId !== undefined ? { externalId } : {}),
+      cacheCallProb: hasDataTier ? 1.0 : 0,
+      externalCallProb: externalId !== undefined ? 0.5 : 0,
+      ...(cacheId !== undefined ? { cache: { ttlS: 15, hotKeyHitRate: 0.85 } } : {}),
+    },
+    arrivals: [{ startS: 0, ratePerS: baseRate }],
+    defences: filteredDefences,
+    sampleIntervalS: 0.5,
+    latencyWindowS: 5,
+    maxHistorySamples: 240,
+    revenuePerRequest: 15,
+    baselineP95Ms: 140,
+  };
+
+  validateSimConfig(config);
+  return config;
 }
 
 export interface SingleNodePresetOptions {

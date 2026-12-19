@@ -1,11 +1,35 @@
-import { useEffect, useMemo, useRef } from 'react';
-import type { MetricSample, NodeMetricsSnapshot, VisualPacketEvent } from '../../sim';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MetricSample, NodeConfig, NodeMetricsSnapshot, VisualPacketEvent } from '../../sim';
 import { computeNodeVisualState } from '../stress';
+import { RangeSlider } from './Controls';
 import { NodeCharacter } from './NodeCharacter';
 
 interface Point {
   x: number;
   y: number;
+}
+
+const STAGE_MIN_X = 48;
+const STAGE_MAX_X = 932;
+const STAGE_MIN_Y = 48;
+const STAGE_MAX_Y = 380;
+const DRAG_THRESHOLD_PX = 5;
+
+function clampPoint(p: Point): Point {
+  return {
+    x: Math.max(STAGE_MIN_X, Math.min(STAGE_MAX_X, p.x)),
+    y: Math.max(STAGE_MIN_Y, Math.min(STAGE_MAX_Y, p.y)),
+  };
+}
+
+function clientToSvgPoint(svg: SVGSVGElement, clientX: number, clientY: number): Point | null {
+  const ctm = svg.getScreenCTM();
+  if (!ctm) return null;
+  const inv = ctm.inverse();
+  return {
+    x: clientX * inv.a + clientY * inv.c + inv.e,
+    y: clientX * inv.b + clientY * inv.d + inv.f,
+  };
 }
 
 interface EdgeDef {
@@ -51,6 +75,13 @@ export interface StageCanvasProps {
   onFastNode?: (nodeId: string) => void;
   onFixNode?: (nodeId: string) => void;
   allowControls?: boolean;
+  customMode?: boolean;
+  getNodeConfig?: (nodeId: string) => NodeConfig | undefined;
+  onUpdateNodeConfig?: (
+    nodeId: string,
+    patch: Partial<Pick<NodeConfig, 'workers' | 'serviceRate' | 'queueCap' | 'timeoutS' | 'failRate'>>,
+  ) => void;
+  onRemoveNode?: (nodeId: string) => void;
   rateLimiterEnabled: boolean;
   cacheCoalescing: boolean;
   /** Mutable packet queue drained smoothly by the stage's rAF loop. */
@@ -71,11 +102,34 @@ export function StageCanvas({
   onFastNode,
   onFixNode,
   allowControls = true,
+  customMode = false,
+  getNodeConfig,
+  onUpdateNodeConfig,
+  onRemoveNode,
   rateLimiterEnabled,
   cacheCoalescing,
   pendingPacketsRef,
   isPlaying,
 }: StageCanvasProps) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [customPositions, setCustomPositions] = useState<Record<string, Point>>({});
+  const [isDraggingNode, setIsDraggingNode] = useState(false);
+  const dragStateRef = useRef<{
+    nodeId: string;
+    startClientX: number;
+    startClientY: number;
+    origin: Point;
+    offsetX: number;
+    offsetY: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  // Clear manual layout whenever the user switches to a different preset.
+  useEffect(() => {
+    setCustomPositions({});
+  }, [presetId]);
+
   const nodeMap = useMemo(() => {
     const m = new Map<string, NodeMetricsSnapshot>();
     for (const n of sample.nodes) m.set(n.id, n);
@@ -87,7 +141,8 @@ export function StageCanvas({
     [sample.nodes],
   );
 
-  // Compute clean schematic positions for any preset and dynamic API pool count.
+  // Compute clean schematic positions for any preset and dynamic API pool count,
+  // overlaid with any user-dragged customPositions.
   const layout = useMemo(() => {
     const pos = new Map<string, Point>();
     pos.set('source', { x: 76, y: 215 });
@@ -99,7 +154,7 @@ export function StageCanvas({
     const hasDb = nodeMap.has('db');
     const hasExt = nodeMap.has('external');
 
-    if (presetId === 'ecommerce-checkout') {
+    if (presetId === 'ecommerce-checkout' || presetId === 'custom-architect') {
       if (hasDns) pos.set('dns', { x: 205, y: 215 });
       if (hasWaf) pos.set('waf', { x: 332, y: 215 });
       if (hasLb) pos.set('lb', { x: 468, y: 215 });
@@ -107,7 +162,7 @@ export function StageCanvas({
       pos.set('lb', { x: 270, y: 215 });
     }
 
-    const apiX = presetId === 'ecommerce-checkout' ? 616 : 495;
+    const apiX = presetId === 'ecommerce-checkout' || presetId === 'custom-architect' ? 616 : 495;
     const count = Math.max(1, apiNodes.length);
     const span = count === 1 ? 0 : Math.min(250, (count - 1) * 124);
     const topY = 215 - span / 2;
@@ -122,8 +177,20 @@ export function StageCanvas({
     } else if (hasCache && hasDb) {
       pos.set('cache', { x: 720, y: 215 });
       pos.set('db', { x: 882, y: 215 });
-    } else if (hasExt) {
-      pos.set('external', { x: 785, y: 215 });
+    } else if (hasCache && !hasDb) {
+      pos.set('cache', { x: 775, y: hasExt ? 140 : 215 });
+    } else if (!hasCache && hasDb) {
+      pos.set('db', { x: 810, y: hasExt ? 140 : 215 });
+    }
+    if (hasExt && !(hasCache && hasDb)) {
+      pos.set('external', { x: 785, y: hasCache || hasDb ? 300 : 215 });
+    }
+
+    // Apply user-dragged overrides so pipes, packets, and defence gates follow live.
+    for (const [id, pt] of Object.entries(customPositions)) {
+      if (pos.has(id)) {
+        pos.set(id, pt);
+      }
     }
 
     const edges: EdgeDef[] = [];
@@ -134,15 +201,17 @@ export function StageCanvas({
       edges.push({ id: `${from}->${to}`, from, to, a, b, ...(breakerNodeId ? { breakerNodeId } : {}) });
     };
 
-    const entryTarget = hasDns ? 'dns' : hasWaf ? 'waf' : hasLb ? 'lb' : apiNodes[0]?.id;
-    if (entryTarget) link('source', entryTarget);
-    if (hasDns && hasWaf) link('dns', 'waf');
-    if (hasWaf && hasLb) link('waf', 'lb');
-    if (hasDns && !hasWaf && hasLb) link('dns', 'lb');
+    const entryTarget = hasDns ? 'dns' : hasWaf ? 'waf' : hasLb ? 'lb' : undefined;
+    if (entryTarget) {
+      link('source', entryTarget);
+      if (hasDns && hasWaf) link('dns', 'waf');
+      if (hasWaf && hasLb) link('waf', 'lb');
+      if (hasDns && !hasWaf && hasLb) link('dns', 'lb');
+    }
 
-    const lbOrSource = hasLb ? 'lb' : 'source';
+    const apiUpstream = hasLb ? 'lb' : hasWaf ? 'waf' : hasDns ? 'dns' : 'source';
     for (const api of apiNodes) {
-      link(lbOrSource, api.id);
+      link(apiUpstream, api.id);
       if (hasCache) link(api.id, 'cache');
       else if (hasDb) link(api.id, 'db', 'db');
       if (hasExt) link(api.id, 'external', 'external');
@@ -150,7 +219,71 @@ export function StageCanvas({
     if (hasCache && hasDb) link('cache', 'db', 'db');
 
     return { pos, edges };
-  }, [presetId, nodeMap, apiNodes]);
+  }, [presetId, nodeMap, apiNodes, customPositions]);
+
+  const startNodeDrag = useCallback(
+    (nodeId: string, e: React.PointerEvent<SVGRectElement>) => {
+      if (e.button !== 0) return;
+      const svg = svgRef.current;
+      const origin = layout.pos.get(nodeId);
+      if (!svg || !origin) return;
+      const pt = clientToSvgPoint(svg, e.clientX, e.clientY);
+      if (!pt) return;
+      suppressClickRef.current = false;
+      dragStateRef.current = {
+        nodeId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        origin,
+        offsetX: origin.x - pt.x,
+        offsetY: origin.y - pt.y,
+        moved: false,
+      };
+    },
+    [layout.pos],
+  );
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const ds = dragStateRef.current;
+      const svg = svgRef.current;
+      if (!ds || !svg) return;
+      const dx = e.clientX - ds.startClientX;
+      const dy = e.clientY - ds.startClientY;
+      if (!ds.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      if (!ds.moved) {
+        ds.moved = true;
+        suppressClickRef.current = true;
+        setIsDraggingNode(true);
+      }
+      const pt = clientToSvgPoint(svg, e.clientX, e.clientY);
+      if (!pt) return;
+      const clamped = clampPoint({ x: pt.x + ds.offsetX, y: pt.y + ds.offsetY });
+      setCustomPositions((prev) => ({ ...prev, [ds.nodeId]: clamped }));
+    };
+
+    const onUp = () => {
+      const ds = dragStateRef.current;
+      if (!ds) return;
+      const didMove = ds.moved;
+      dragStateRef.current = null;
+      if (didMove) {
+        setIsDraggingNode(false);
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, []);
 
   // Ref-pooled SVG packet animation (ZERO 60Hz React setState).
   const poolRefs = useRef<(SVGRectElement | null)[]>([]);
@@ -235,6 +368,12 @@ export function StageCanvas({
 
   const selectedNode = selectedNodeId ? nodeMap.get(selectedNodeId) : undefined;
   const selectedVisual = selectedNode ? computeNodeVisualState(selectedNode, baselineP95Ms) : undefined;
+  const selectedConfig = selectedNode && getNodeConfig ? getNodeConfig(selectedNode.id) : undefined;
+  const hasCustomPositions = Object.keys(customPositions).length > 0;
+  const canRemoveSelected =
+    customMode &&
+    selectedNode !== undefined &&
+    (selectedNode.kind !== 'api' || apiNodes.length > 1);
 
   const dbNode = nodeMap.get('db');
   const extNode = nodeMap.get('external');
@@ -260,6 +399,7 @@ export function StageCanvas({
     <div
       className="stage-container"
       onClick={(e) => {
+        if (suppressClickRef.current) return;
         if (!selectedNodeId) return;
         const target = e.target as Element | null;
         if (target?.closest('.inspector') || target?.closest('.hit-body')) return;
@@ -267,7 +407,8 @@ export function StageCanvas({
       }}
     >
       <svg
-        className="stage-svg"
+        ref={svgRef}
+        className={`stage-svg ${isDraggingNode ? 'is-dragging' : ''}`}
         viewBox="0 0 980 430"
         preserveAspectRatio="xMidYMid meet"
         aria-label="Distributed architecture simulation graph"
@@ -400,6 +541,8 @@ export function StageCanvas({
           reducedMotion={reducedMotion}
           syntheticStress={sourceStress}
           syntheticBubble={`${sample.rps.toFixed(0)} rps`}
+          draggable
+          onBodyPointerDown={(e) => startNodeDrag('source', e)}
         />
 
         {/* All Live Simulation Nodes */}
@@ -420,11 +563,27 @@ export function StageCanvas({
               showBubbles={showBubbles}
               reducedMotion={reducedMotion}
               selected={selectedNodeId === node.id}
-              onSelect={(id) => onSelectNode(selectedNodeId === id ? null : id)}
+              draggable
+              onBodyPointerDown={(e) => startNodeDrag(node.id, e)}
+              onSelect={(id) => {
+                if (suppressClickRef.current) return;
+                onSelectNode(selectedNodeId === id ? null : id);
+              }}
             />
           );
         })}
       </svg>
+
+      {hasCustomPositions && (
+        <button
+          type="button"
+          className="sys-btn stage-reset-btn"
+          onClick={() => setCustomPositions({})}
+          title="Restore default schematic node layout"
+        >
+          [ RESET LAYOUT ]
+        </button>
+      )}
 
       {/* Node Inspector Popover */}
       {selectedNode && selectedVisual && (
@@ -452,6 +611,21 @@ export function StageCanvas({
             <dt>LATENCY ×</dt><dd>{selectedNode.latencyFactor.toFixed(1)}×</dd>
             <dt>STRESS</dt><dd>{selectedVisual.stress.toFixed(2)}</dd>
           </dl>
+
+          {selectedConfig && (
+            <div className="inspector-formula tabular">
+              <span>
+                CAP = {selectedConfig.workers} × {selectedConfig.serviceRate} ={' '}
+                {(selectedConfig.workers * selectedConfig.serviceRate).toFixed(0)} rps
+              </span>
+              <span>
+                stress = max(q {(selectedNode.queueFill).toFixed(2)}, lat{' '}
+                {Math.min(1, Math.max(0, (selectedNode.p95Ms / Math.max(1, baselineP95Ms) - 1) / 3)).toFixed(2)}, err{' '}
+                {Math.min(1, selectedNode.errorRate * 2).toFixed(2)})
+              </span>
+            </div>
+          )}
+
           {allowControls && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
               <button
@@ -483,6 +657,73 @@ export function StageCanvas({
                 CRASH 8S
               </button>
             </div>
+          )}
+
+          {allowControls && selectedConfig && onUpdateNodeConfig && (
+            <div className="inspector-sliders">
+              <RangeSlider
+                label="WORKERS"
+                value={selectedConfig.workers}
+                min={1}
+                max={12}
+                step={1}
+                displayValue={`${selectedConfig.workers}`}
+                accent="ac"
+                onChange={(workers) => onUpdateNodeConfig(selectedNode.id, { workers })}
+              />
+              <RangeSlider
+                label="SERVICE RATE μ"
+                value={selectedConfig.serviceRate}
+                min={5}
+                max={250}
+                step={5}
+                displayValue={`${selectedConfig.serviceRate} /s`}
+                accent="ac"
+                onChange={(serviceRate) => onUpdateNodeConfig(selectedNode.id, { serviceRate })}
+              />
+              <RangeSlider
+                label="QUEUE CAP"
+                value={selectedConfig.queueCap}
+                min={5}
+                max={150}
+                step={5}
+                displayValue={`${selectedConfig.queueCap}`}
+                accent="ok"
+                onChange={(queueCap) => onUpdateNodeConfig(selectedNode.id, { queueCap })}
+              />
+              <RangeSlider
+                label="TIMEOUT"
+                value={selectedConfig.timeoutS}
+                min={0.2}
+                max={4.0}
+                step={0.1}
+                displayValue={`${selectedConfig.timeoutS.toFixed(1)}s`}
+                accent="ok"
+                onChange={(timeoutS) => onUpdateNodeConfig(selectedNode.id, { timeoutS })}
+              />
+              <RangeSlider
+                label="FAIL RATE"
+                value={Math.round((selectedConfig.failRate ?? 0) * 100)}
+                min={0}
+                max={60}
+                step={2}
+                displayValue={`${Math.round((selectedConfig.failRate ?? 0) * 100)}%`}
+                accent="crit"
+                onChange={(pct) => onUpdateNodeConfig(selectedNode.id, { failRate: pct / 100 })}
+              />
+            </div>
+          )}
+
+          {customMode && onRemoveNode && (
+            <button
+              type="button"
+              className="sys-btn danger"
+              disabled={!canRemoveSelected}
+              title={canRemoveSelected ? 'Remove node from custom architecture' : 'At least one API node is required'}
+              onClick={() => onRemoveNode(selectedNode.id)}
+            >
+              [ REMOVE NODE ]
+            </button>
           )}
         </aside>
       )}

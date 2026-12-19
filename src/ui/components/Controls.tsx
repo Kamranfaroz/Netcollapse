@@ -86,6 +86,8 @@ export function RangeSlider({
             <i />
             <i />
             <i />
+            <i className="is-mid" />
+            <i />
             <i />
             <i />
           </div>

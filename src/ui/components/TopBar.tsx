@@ -1,11 +1,17 @@
-import { unlockSfx } from '../sfx';
+import { useRef } from 'react';
+import { playHoverSfx, playUiAckSfx, unlockSfx } from '../sfx';
 
 export type AppMode = 'sandbox' | 'incident' | 'replay';
-export type PresetKey = 'ecommerce-checkout' | 'payment-gateway' | 'read-heavy-catalog';
+export type PresetKey =
+  | 'ecommerce-checkout'
+  | 'payment-gateway'
+  | 'read-heavy-catalog'
+  | 'custom-architect';
 
 export interface TopBarProps {
   mode: AppMode;
   onModeChange: (mode: AppMode) => void;
+  onGoHome: () => void;
   preset: PresetKey;
   onPresetChange: (preset: PresetKey) => void;
   isPlaying: boolean;
@@ -31,6 +37,7 @@ const SPEEDS = [0.5, 1, 2, 4];
 export function TopBar({
   mode,
   onModeChange,
+  onGoHome,
   preset,
   onPresetChange,
   isPlaying,
@@ -51,14 +58,46 @@ export function TopBar({
   conservationDelta,
 }: TopBarProps) {
   const conservationOk = conservationDelta === 0;
+  const brandBadgeRef = useRef<HTMLSpanElement | null>(null);
+
+  const handleGoHome = () => {
+    unlockSfx();
+    playUiAckSfx();
+    if (!reducedMotion && brandBadgeRef.current) {
+      brandBadgeRef.current.animate(
+        [
+          { transform: 'scale(0.88)' },
+          { transform: 'scale(1.12)' },
+          { transform: 'scale(1)' },
+        ],
+        { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+      );
+    }
+    onGoHome();
+  };
 
   return (
     <header className="topbar" onPointerDown={() => unlockSfx()}>
       <div className="topbar-group">
-        <div className="brand-mark">
-          <span className="brand-idx">NC</span>
-          <span>NetCollapse</span>
-        </div>
+        <button
+          type="button"
+          className="brand-btn"
+          onClick={handleGoHome}
+          onPointerEnter={(e) => {
+            if (e.pointerType === 'mouse') playHoverSfx('waf');
+          }}
+          title="Return to Sandbox home"
+          aria-label="NetCollapse home"
+        >
+          <span ref={brandBadgeRef} className="brand-idx" aria-hidden="true">
+            NC
+          </span>
+          <span className="brand-word">
+            <span className="brand-net">NET</span>
+            <span className="brand-collapse">COLLAPSE</span>
+          </span>
+          <span className="brand-underline" aria-hidden="true" />
+        </button>
 
         <button
           type="button"
@@ -92,6 +131,7 @@ export function TopBar({
             <option value="ecommerce-checkout">ecommerce-checkout</option>
             <option value="payment-gateway">payment-gateway</option>
             <option value="read-heavy-catalog">read-heavy-catalog</option>
+            <option value="custom-architect">custom-architect</option>
           </select>
         )}
       </div>
