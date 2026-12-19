@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createEcommerceCheckoutPreset,
+  normalizeSeed,
+  SimConfigError,
+  SimulationEngine,
+  validateSimConfig,
+} from '../index';
+
+describe('Config Validation & Hostile Inputs', () => {
+  it('normalizes weird string and numeric seeds deterministically', () => {
+    expect(normalizeSeed('')).toBeGreaterThan(0);
+    expect(normalizeSeed(0)).toBeGreaterThan(0);
+    expect(normalizeSeed(-42)).toBeGreaterThan(0);
+    expect(normalizeSeed(3.99)).toBe(normalizeSeed(3));
+    expect(normalizeSeed('winter-2026')).toBe(normalizeSeed('winter-2026'));
+    expect(() => normalizeSeed(Number.NaN)).toThrow(SimConfigError);
+    expect(() => normalizeSeed(Number.POSITIVE_INFINITY)).toThrow(SimConfigError);
+  });
+
+  it('rejects invalid node configs, unknown references, and NaN parameters', () => {
+    const base = () => createEcommerceCheckoutPreset(1);
+
+    const zeroWorkers = base();
+    zeroWorkers.nodes[0]!.workers = 0;
+    expect(() => validateSimConfig(zeroWorkers)).toThrow(SimConfigError);
+
+    const negRate = base();
+    negRate.nodes[0]!.serviceRate = -5;
+    expect(() => validateSimConfig(negRate)).toThrow(SimConfigError);
+
+    const badQueue = base();
+    badQueue.nodes[0]!.queueCap = 1.5;
+    expect(() => validateSimConfig(badQueue)).toThrow(SimConfigError);
+
+    const dupNodes = base();
+    dupNodes.nodes.push({ ...dupNodes.nodes[0]! });
+    expect(() => validateSimConfig(dupNodes)).toThrow(SimConfigError);
+
+    const badBreaker = base();
+    badBreaker.defences.circuitBreakers = [
+      {
+        enabled: true,
+        targetNodeId: 'does-not-exist',
+        windowS: 5,
+        errorRate: 0.5,
+        minRequests: 5,
+        openS: 5,
+        probes: 2,
+      },
+    ];
+    expect(() => validateSimConfig(badBreaker)).toThrow(SimConfigError);
+
+    const badScaler = base();
+    badScaler.defences.autoScaler = {
+      enabled: true,
+      minNodes: 2,
+      maxNodes: 4,
+      upAbove: 0.4,
+      downBelow: 0.6,
+      upHoldS: 5,
+      downHoldS: 10,
+      spinUpS: 2,
+      cooldownS: 5,
+    };
+    expect(() => validateSimConfig(badScaler)).toThrow(SimConfigError);
+
+    const badWaf = base();
+    badWaf.defences.waf = { enabled: true, detectRate: 1.5 };
+    expect(() => validateSimConfig(badWaf)).toThrow(SimConfigError);
+
+    const nanArrival = base();
+    nanArrival.arrivals = [{ startS: 0, ratePerS: Number.NaN }];
+    expect(() => new SimulationEngine(nanArrival)).toThrow(SimConfigError);
+  });
+
+  it('rejects hostile runtime chaos injector calls cleanly', () => {
+    const engine = new SimulationEngine(createEcommerceCheckoutPreset(42));
+    expect(() => engine.injectDdos(-10, 5)).toThrow(SimConfigError);
+    expect(() => engine.injectLatencySpike('missing', 5, 5)).toThrow(SimConfigError);
+    expect(() => engine.injectNodeCrash('db', 0)).toThrow(SimConfigError);
+    expect(() => engine.advance(-1)).toThrow(SimConfigError);
+    expect(() => engine.advance(Number.NaN)).toThrow(SimConfigError);
+    expect(() => engine.runUntil(-5)).toThrow(SimConfigError);
+  });
+});
