@@ -101,56 +101,60 @@ function playNoiseBurst(
   src.stop(t0 + durationS + 0.015);
 }
 
-const HOVER_FREQS: Record<NodeKind, number> = {
-  source: 523.25,
-  dns: 587.33,
-  waf: 659.25,
-  lb: 783.99,
-  api: 880,
-  cache: 1046.5,
-  db: 392,
-  external: 739.99,
-};
-
 /**
- * Glassy dual-harmonic pentatonic hover micro-chime keyed per mascot kind.
+ * Punchy, steady-pitch 8-bit pixel hover SFX — zero pitch sweeps or scales.
+ * Each mascot has its own distinct percussive/chip texture.
  */
 export function playHoverSfx(kind: NodeKind): void {
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
   if (now - lastHoverMs < 65) return;
   const ctx = getContext(false);
-  if (!ctx || !masterGain) return;
+  if (!ctx) return;
   lastHoverMs = now;
 
-  const f = HOVER_FREQS[kind];
-  const t0 = ctx.currentTime;
-  const osc1 = ctx.createOscillator();
-  const osc2 = ctx.createOscillator();
-  const gain = ctx.createGain();
-  const overGain = ctx.createGain();
-
-  osc1.type = 'sine';
-  osc1.frequency.setValueAtTime(f, t0);
-  osc1.frequency.exponentialRampToValueAtTime(f * 1.12, t0 + 0.048);
-
-  osc2.type = 'triangle';
-  osc2.frequency.setValueAtTime(f * 2, t0);
-  osc2.frequency.exponentialRampToValueAtTime(f * 2.15, t0 + 0.04);
-
-  gain.gain.setValueAtTime(0.0001, t0);
-  gain.gain.linearRampToValueAtTime(0.22, t0 + 0.006);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.068);
-  overGain.gain.value = 0.25;
-
-  osc1.connect(gain);
-  osc2.connect(overGain);
-  overGain.connect(gain);
-  gain.connect(masterGain);
-
-  osc1.start(t0);
-  osc2.start(t0);
-  osc1.stop(t0 + 0.075);
-  osc2.stop(t0 + 0.075);
+  switch (kind) {
+    case 'source':
+      // Sharp 8-bit radar blip + crisp click
+      playTone(ctx, 'square', 440, 440, 0, 0.026, 0.28);
+      playNoiseBurst(ctx, 'bandpass', 1800, 4, 0, 0.018, 0.24);
+      break;
+    case 'dns':
+      // Mechanical telegraph double-tap
+      playTone(ctx, 'square', 780, 780, 0, 0.013, 0.24);
+      playTone(ctx, 'square', 780, 780, 0.022, 0.013, 0.26);
+      break;
+    case 'waf':
+      // Punchy pixel armor clink
+      playNoiseBurst(ctx, 'bandpass', 2600, 8, 0, 0.032, 0.36);
+      playTone(ctx, 'square', 190, 190, 0, 0.022, 0.3);
+      break;
+    case 'lb':
+      // Switchboard relay toggle snap
+      playTone(ctx, 'square', 520, 520, 0, 0.018, 0.26);
+      playNoiseBurst(ctx, 'bandpass', 1600, 5, 0, 0.016, 0.28);
+      break;
+    case 'api':
+      // GameBoy/NES cursor pop
+      playTone(ctx, 'square', 660, 660, 0, 0.024, 0.28);
+      playTone(ctx, 'square', 1320, 1320, 0, 0.01, 0.2);
+      break;
+    case 'cache':
+      // Snappy electric spark
+      playNoiseBurst(ctx, 'highpass', 3800, 2, 0, 0.028, 0.3);
+      playTone(ctx, 'square', 1100, 1100, 0, 0.014, 0.22);
+      break;
+    case 'db':
+      // Retro disk-drive seek clunk
+      playTone(ctx, 'triangle', 115, 115, 0, 0.036, 0.48);
+      playTone(ctx, 'square', 115, 115, 0, 0.022, 0.2);
+      playNoiseBurst(ctx, 'lowpass', 340, 1.5, 0, 0.02, 0.34);
+      break;
+    case 'external':
+      // 8-bit radio beacon double-pulse
+      playTone(ctx, 'square', 740, 740, 0, 0.011, 0.24);
+      playTone(ctx, 'square', 740, 740, 0.023, 0.011, 0.24);
+      break;
+  }
 }
 
 /**
