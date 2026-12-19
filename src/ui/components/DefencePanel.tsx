@@ -1,4 +1,5 @@
 import type { Defences, DefencesPatch, RetryPolicy } from '../../sim';
+import { RangeSlider, SegmentedControl, ToggleSwitch } from './Controls';
 
 export interface DefencePanelProps {
   defences: Defences;
@@ -8,6 +9,12 @@ export interface DefencePanelProps {
   hasExternal: boolean;
   onPatch: (patch: DefencesPatch) => void;
 }
+
+const RETRY_OPTIONS = [
+  { value: 'none' as RetryPolicy, label: 'NONE' },
+  { value: 'blind' as RetryPolicy, label: 'BLIND' },
+  { value: 'backoff' as RetryPolicy, label: 'BACKOFF' },
+] as const;
 
 export function DefencePanel({
   defences,
@@ -41,47 +48,40 @@ export function DefencePanel({
       {/* Edge Rate Limiter */}
       {rl && (
         <div className="panel-block">
-          <div className="panel-row">
-            <label>
-              <input
-                type="checkbox"
-                checked={rl.enabled}
-                onChange={(e) =>
-                  onPatch({ rateLimiter: { ...rl, enabled: e.target.checked } })
-                }
-              />
-              <span>RATE LIMITER</span>
-            </label>
-            <span className="tabular" style={{ color: rl.enabled ? 'var(--ok)' : 'var(--dim)' }}>
-              {rl.ratePerS} rps
-            </span>
-          </div>
-          <input
-            className="range-input"
-            type="range"
+          <ToggleSwitch
+            checked={rl.enabled}
+            label="RATE LIMITER"
+            badge={`${rl.ratePerS} rps`}
+            onChange={(checked) =>
+              onPatch({ rateLimiter: { ...rl, enabled: checked } })
+            }
+          />
+          <RangeSlider
+            label="LIMIT"
+            value={rl.ratePerS}
             min={20}
             max={260}
             step={5}
-            value={rl.ratePerS}
-            aria-label="Rate limiter RPS"
-            onChange={(e) =>
-              onPatch({ rateLimiter: { ...rl, ratePerS: Number(e.target.value) } })
+            displayValue={`${rl.ratePerS} rps`}
+            accent={rl.enabled ? 'ok' : 'ac'}
+            disabled={!rl.enabled}
+            ariaLabel="Rate limiter RPS"
+            onChange={(val) =>
+              onPatch({ rateLimiter: { ...rl, ratePerS: val } })
             }
           />
-          <div className="panel-row">
-            <span style={{ color: 'var(--dim)' }}>BURST</span>
-            <span className="tabular">{rl.burst}</span>
-          </div>
-          <input
-            className="range-input"
-            type="range"
+          <RangeSlider
+            label="BURST"
+            value={rl.burst}
             min={5}
             max={100}
             step={5}
-            value={rl.burst}
-            aria-label="Rate limiter burst"
-            onChange={(e) =>
-              onPatch({ rateLimiter: { ...rl, burst: Number(e.target.value) } })
+            displayValue={`${rl.burst}`}
+            accent={rl.enabled ? 'ok' : 'ac'}
+            disabled={!rl.enabled}
+            ariaLabel="Rate limiter burst"
+            onChange={(val) =>
+              onPatch({ rateLimiter: { ...rl, burst: val } })
             }
           />
         </div>
@@ -90,31 +90,26 @@ export function DefencePanel({
       {/* WAF */}
       {hasWaf && waf && (
         <div className="panel-block">
-          <div className="panel-row">
-            <label>
-              <input
-                type="checkbox"
-                checked={waf.enabled}
-                onChange={(e) =>
-                  onPatch({ waf: { ...waf, enabled: e.target.checked } })
-                }
-              />
-              <span>WAF RULE</span>
-            </label>
-            <span className="tabular" style={{ color: waf.enabled ? 'var(--ok)' : 'var(--dim)' }}>
-              {Math.round(waf.detectRate * 100)}%
-            </span>
-          </div>
-          <input
-            className="range-input"
-            type="range"
+          <ToggleSwitch
+            checked={waf.enabled}
+            label="WAF RULE"
+            badge={`${Math.round(waf.detectRate * 100)}%`}
+            onChange={(checked) =>
+              onPatch({ waf: { ...waf, enabled: checked } })
+            }
+          />
+          <RangeSlider
+            label="DETECT RATE"
+            value={waf.detectRate}
             min={0.5}
             max={0.99}
             step={0.01}
-            value={waf.detectRate}
-            aria-label="WAF detect rate"
-            onChange={(e) =>
-              onPatch({ waf: { ...waf, detectRate: Number(e.target.value) } })
+            displayValue={`${Math.round(waf.detectRate * 100)}%`}
+            accent={waf.enabled ? 'ok' : 'ac'}
+            disabled={!waf.enabled}
+            ariaLabel="WAF detect rate"
+            onChange={(val) =>
+              onPatch({ waf: { ...waf, detectRate: val } })
             }
           />
         </div>
@@ -127,34 +122,20 @@ export function DefencePanel({
             CIRCUIT BREAKERS
           </span>
           {hasDb && dbCb && (
-            <div className="panel-row">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={dbCb.enabled}
-                  onChange={(e) => toggleBreaker('db', e.target.checked)}
-                />
-                <span>DB Breaker</span>
-              </label>
-              <span style={{ color: dbCb.enabled ? 'var(--ok)' : 'var(--dim)' }}>
-                {Math.round(dbCb.errorRate * 100)}%
-              </span>
-            </div>
+            <ToggleSwitch
+              checked={dbCb.enabled}
+              label="DB Breaker"
+              badge={`${Math.round(dbCb.errorRate * 100)}%`}
+              onChange={(checked) => toggleBreaker('db', checked)}
+            />
           )}
           {hasExternal && extCb && (
-            <div className="panel-row">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={extCb.enabled}
-                  onChange={(e) => toggleBreaker('external', e.target.checked)}
-                />
-                <span>Payment Breaker</span>
-              </label>
-              <span style={{ color: extCb.enabled ? 'var(--ok)' : 'var(--dim)' }}>
-                {Math.round(extCb.errorRate * 100)}%
-              </span>
-            </div>
+            <ToggleSwitch
+              checked={extCb.enabled}
+              label="Payment Breaker"
+              badge={`${Math.round(extCb.errorRate * 100)}%`}
+              onChange={(checked) => toggleBreaker('external', checked)}
+            />
           )}
         </div>
       )}
@@ -162,31 +143,27 @@ export function DefencePanel({
       {/* Auto-Scaler */}
       {scaler && (
         <div className="panel-block">
-          <div className="panel-row">
-            <label>
-              <input
-                type="checkbox"
-                checked={scaler.enabled}
-                onChange={(e) =>
-                  onPatch({ autoScaler: { ...scaler, enabled: e.target.checked } })
-                }
-              />
-              <span>AUTO-SCALER</span>
-            </label>
-            <span className="tabular" style={{ color: scaler.enabled ? 'var(--ok)' : 'var(--dim)' }}>
-              max {scaler.maxNodes}
-            </span>
-          </div>
-          <input
-            className="range-input"
-            type="range"
+          <ToggleSwitch
+            checked={scaler.enabled}
+            label="AUTO-SCALER"
+            badge={`max ${scaler.maxNodes}`}
+            accent="ac"
+            onChange={(checked) =>
+              onPatch({ autoScaler: { ...scaler, enabled: checked } })
+            }
+          />
+          <RangeSlider
+            label="MAX PODS"
+            value={scaler.maxNodes}
             min={2}
             max={6}
             step={1}
-            value={scaler.maxNodes}
-            aria-label="Auto-scaler max nodes"
-            onChange={(e) =>
-              onPatch({ autoScaler: { ...scaler, maxNodes: Number(e.target.value) } })
+            displayValue={`${scaler.maxNodes} pods`}
+            accent="ac"
+            disabled={!scaler.enabled}
+            ariaLabel="Auto-scaler max nodes"
+            onChange={(val) =>
+              onPatch({ autoScaler: { ...scaler, maxNodes: val } })
             }
           />
         </div>
@@ -195,19 +172,12 @@ export function DefencePanel({
       {/* Cache Coalescing */}
       {hasCache && (
         <div className="panel-block">
-          <div className="panel-row">
-            <label>
-              <input
-                type="checkbox"
-                checked={Boolean(defences.cacheCoalescing)}
-                onChange={(e) => onPatch({ cacheCoalescing: e.target.checked })}
-              />
-              <span>CACHE COALESCING</span>
-            </label>
-            <span style={{ color: defences.cacheCoalescing ? 'var(--ok)' : 'var(--dim)' }}>
-              {defences.cacheCoalescing ? '1-FLIGHT' : 'OFF'}
-            </span>
-          </div>
+          <ToggleSwitch
+            checked={Boolean(defences.cacheCoalescing)}
+            label="CACHE COALESCING"
+            badge={defences.cacheCoalescing ? '1-FLIGHT' : 'OFF'}
+            onChange={(checked) => onPatch({ cacheCoalescing: checked })}
+          />
         </div>
       )}
 
@@ -216,32 +186,23 @@ export function DefencePanel({
         <span style={{ fontFamily: 'var(--mono)', fontSize: 9.5, letterSpacing: '0.1em', color: 'var(--dim)' }}>
           CLIENT RETRY POLICY
         </span>
-        <div className="panel-row" style={{ gap: 4 }}>
-          {(['none', 'blind', 'backoff'] as RetryPolicy[]).map((pol) => (
-            <button
-              key={pol}
-              type="button"
-              className={`sys-btn ${defences.retry.policy === pol ? 'active' : ''}`}
-              style={{ flex: 1, padding: '0 4px', fontSize: 9.5 }}
-              onClick={() => onPatch({ retry: { policy: pol } })}
-            >
-              {pol.toUpperCase()}
-            </button>
-          ))}
-        </div>
-        <div className="panel-row">
-          <span style={{ color: 'var(--dim)' }}>MAX RETRIES</span>
-          <span className="tabular">{defences.retry.maxRetries}</span>
-        </div>
-        <input
-          className="range-input"
-          type="range"
+        <SegmentedControl
+          options={RETRY_OPTIONS}
+          value={defences.retry.policy}
+          ariaLabel="Client retry policy"
+          onChange={(pol) => onPatch({ retry: { policy: pol } })}
+        />
+        <RangeSlider
+          label="MAX RETRIES"
+          value={defences.retry.maxRetries}
           min={0}
           max={5}
           step={1}
-          value={defences.retry.maxRetries}
-          aria-label="Max retries"
-          onChange={(e) => onPatch({ retry: { maxRetries: Number(e.target.value) } })}
+          displayValue={`×${defences.retry.maxRetries}`}
+          accent={defences.retry.policy === 'blind' ? 'crit' : 'ac'}
+          disabled={defences.retry.policy === 'none'}
+          ariaLabel="Max retries"
+          onChange={(val) => onPatch({ retry: { maxRetries: val } })}
         />
       </div>
     </aside>

@@ -109,4 +109,25 @@ describe('Config Validation & Hostile Inputs', () => {
     expect(engine.getLatestSample().nodes.find((n) => n.id === 'api-1')?.latencyFactor).toBe(1);
     expect(engine.getLatestSample().conservationDelta).toBe(0);
   });
+
+  it('clears all active faults (DDoS, crash, latency, retry storm) cleanly with zero conservation drift', () => {
+    const engine = new SimulationEngine(createEcommerceCheckoutPreset(99));
+    engine.runUntil(1);
+    engine.injectDdos(250, 20);
+    engine.injectNodeCrash('api-1', 20);
+    engine.injectLatencySpike('db', 15, 20);
+    engine.injectRetryStorm(20, 'db', 10);
+    expect(engine.getActiveFaults().length).toBeGreaterThanOrEqual(4);
+    expect(engine.getDefences().retry.policy).toBe('blind');
+
+    engine.clearAllFaults();
+    expect(engine.getActiveFaults().length).toBe(0);
+    expect(engine.getDefences().retry.policy).toBe('none');
+
+    engine.runUntil(12);
+    const s = engine.getLatestSample();
+    expect(s.conservationDelta).toBe(0);
+    expect(s.nodes.find((n) => n.id === 'api-1')?.status).toBe('ok');
+    expect(s.nodes.find((n) => n.id === 'db')?.latencyFactor).toBe(1);
+  });
 });

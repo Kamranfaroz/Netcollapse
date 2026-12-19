@@ -420,8 +420,8 @@ export class SimulationEngine {
       `DDoS flood injected: +${ratePerS.toFixed(0)} bot rps for ${durationS.toFixed(0)}s`,
     );
     this.schedule(this.nowS + durationS, () => {
+      if (!this.activeFaults.delete(faultId)) return;
       this.ddosExtraRates.delete(faultId);
-      this.activeFaults.delete(faultId);
       this.rescheduleMaliciousArrival();
       this.logEvent('injection', 'info', `DDoS flood ended (+${ratePerS.toFixed(0)} rps)`);
     });
@@ -619,16 +619,38 @@ export class SimulationEngine {
       resolvedTarget,
     );
     this.schedule(this.nowS + durationS, () => {
+      if (!this.activeFaults.delete(faultId)) return;
       node.latencyMultipliers.delete(faultId);
       this.recomputeNodeLatencyFactor(node);
       if (this.savedRetryBeforeStorm && this.savedRetryBeforeStorm.faultId === faultId) {
         this.defences.retry = this.savedRetryBeforeStorm.retry;
         this.savedRetryBeforeStorm = undefined;
       }
-      this.activeFaults.delete(faultId);
       this.logEvent('injection', 'info', 'Retry storm ended', resolvedTarget);
     });
     return faultId;
+  }
+
+  /**
+   * Immediately clears all active DDoS floods, latency spikes/boosts, crashes, and retry storms.
+   */
+  public clearAllFaults(): void {
+    this.ddosExtraRates.clear();
+    this.activeFaults.clear();
+    if (this.savedRetryBeforeStorm) {
+      this.defences.retry = this.savedRetryBeforeStorm.retry;
+      this.savedRetryBeforeStorm = undefined;
+    }
+    for (const node of this.nodes.values()) {
+      node.crashCount = 0;
+      if (node.status === 'crashed') {
+        node.status = 'ok';
+      }
+      node.latencyMultipliers.clear();
+      this.recomputeNodeLatencyFactor(node);
+    }
+    this.rescheduleMaliciousArrival();
+    this.logEvent('config', 'info', 'All active faults cleared');
   }
 
   public injectCacheExpire(): void {

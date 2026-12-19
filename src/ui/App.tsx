@@ -210,7 +210,6 @@ export function App() {
   };
 
   const nodeIds = new Set(snapshot.latest.nodes.map((n) => n.id));
-  const firstApiId = snapshot.latest.nodes.find((n) => n.kind === 'api')?.id ?? 'api-1';
   const baselineP95Ms = engineRef.current.config.baselineP95Ms ?? 120;
 
   return (
@@ -258,7 +257,10 @@ export function App() {
                 syncNow();
               }}
               onInjectRetryStorm={() => {
-                engineRef.current.injectRetryStorm(15);
+                const eng = engineRef.current;
+                const target = nodeIds.has('db') ? 'db' : nodeIds.has('external') ? 'external' : undefined;
+                eng.injectRetryStorm(15, target, 25);
+                if (nodeIds.has('cache')) eng.injectCacheExpire();
                 playSimEventSfx('chaos');
                 syncNow();
               }}
@@ -268,13 +270,25 @@ export function App() {
                 syncNow();
               }}
               onInjectCrashApi={() => {
-                engineRef.current.injectNodeCrash(firstApiId, 10);
-                playSimEventSfx('chaos');
-                syncNow();
+                const nodes = snapshot.latest.nodes;
+                const healthyApi =
+                  nodes.find((n) => n.kind === 'api' && n.status === 'ok') ??
+                  nodes.find((n) => n.kind === 'api');
+                if (healthyApi) {
+                  engineRef.current.injectNodeCrash(healthyApi.id, 10);
+                  playSimEventSfx('chaos');
+                  syncNow();
+                }
               }}
               onInjectCacheExpire={() => {
                 engineRef.current.injectCacheExpire();
+                if (nodeIds.has('db')) engineRef.current.injectLatencySpike('db', 6, 4);
                 playSimEventSfx('cache-expire');
+                syncNow();
+              }}
+              onClearAllFaults={() => {
+                engineRef.current.clearAllFaults();
+                playUiAckSfx();
                 syncNow();
               }}
             />
