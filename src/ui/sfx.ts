@@ -29,7 +29,7 @@ function getContext(allowCreate: boolean): AudioContext | null {
     masterGain.connect(audioCtx.destination);
   }
   if (audioCtx.state === 'suspended' && allowCreate) {
-    void audioCtx.resume().catch(() => {});
+    void audioCtx.resume().catch(() => { });
   }
   return audioCtx.state === 'running' ? audioCtx : null;
 }
