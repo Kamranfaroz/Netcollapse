@@ -102,89 +102,78 @@ function playNoiseBurst(
 }
 
 /**
- * Clean, punchy, material-matched 8-bit pixel hover micro-pops.
- * Steady-pitch only: zero scales, zero pitch sweeps, zero harsh noise static.
+ * Distinct, punchy 8-bit pixel hover SFX (~130–160ms each).
+ * Rhythmic, textured chip signatures tailored to each mascot's personality.
  */
-function playFilteredTone(
-  ctx: AudioContext,
-  type: OscillatorType,
-  freq: number,
-  cutoffHz: number,
-  startOffsetS: number,
-  durationS: number,
-  vol: number,
-): void {
-  if (!masterGain) return;
-  const t0 = ctx.currentTime + startOffsetS;
-  const osc = ctx.createOscillator();
-  const filter = ctx.createBiquadFilter();
-  const gain = ctx.createGain();
-
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, t0);
-
-  filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(cutoffHz, t0);
-  filter.Q.setValueAtTime(0.7, t0);
-
-  gain.gain.setValueAtTime(0.0001, t0);
-  gain.gain.linearRampToValueAtTime(vol, t0 + 0.002);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durationS);
-
-  osc.connect(filter);
-  filter.connect(gain);
-  gain.connect(masterGain);
-
-  osc.start(t0);
-  osc.stop(t0 + durationS + 0.01);
-}
-
 export function playHoverSfx(kind: NodeKind): void {
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
-  if (now - lastHoverMs < 65) return;
+  if (now - lastHoverMs < 130) return;
   const ctx = getContext(false);
   if (!ctx) return;
   lastHoverMs = now;
 
   switch (kind) {
     case 'source':
-      // Tight low-passed square blip + crisp punch click
-      playFilteredTone(ctx, 'square', 520, 1600, 0, 0.022, 0.24);
-      playTone(ctx, 'triangle', 180, 180, 0, 0.007, 0.3);
+      // 8-bit Phaser Pulse: 3 rapid gated square+triangle pulses (alien emitter charging)
+      playTone(ctx, 'square', 320, 320, 0, 0.034, 0.24);
+      playTone(ctx, 'triangle', 640, 640, 0, 0.034, 0.22);
+      playTone(ctx, 'square', 320, 320, 0.05, 0.034, 0.24);
+      playTone(ctx, 'triangle', 640, 640, 0.05, 0.034, 0.22);
+      playTone(ctx, 'square', 320, 320, 0.1, 0.035, 0.26);
+      playTone(ctx, 'triangle', 640, 640, 0.1, 0.035, 0.24);
       break;
     case 'dns':
-      // Woody compass tok + mallet transient
-      playTone(ctx, 'triangle', 680, 680, 0, 0.026, 0.34);
-      playTone(ctx, 'triangle', 1400, 1400, 0, 0.005, 0.22);
+      // Mechanical Owl Morse Cadence: rhythmic woodblock-triangle ticks
+      playTone(ctx, 'triangle', 540, 540, 0, 0.03, 0.42);
+      playTone(ctx, 'square', 1080, 1080, 0, 0.012, 0.12);
+      playTone(ctx, 'triangle', 540, 540, 0.044, 0.03, 0.42);
+      playTone(ctx, 'square', 1080, 1080, 0.044, 0.012, 0.12);
+      playTone(ctx, 'triangle', 405, 405, 0.088, 0.068, 0.46);
       break;
     case 'waf':
-      // Clean pixel steel tink (dual triangle, zero noise)
-      playTone(ctx, 'triangle', 980, 980, 0, 0.03, 0.26);
-      playTone(ctx, 'triangle', 1480, 1480, 0, 0.028, 0.16);
+      // Resonant RPG Shield Ring: square impact + dual-harmonic metallic ring
+      playTone(ctx, 'square', 220, 220, 0, 0.034, 0.34);
+      playNoiseBurst(ctx, 'bandpass', 2400, 7, 0, 0.048, 0.32);
+      playTone(ctx, 'triangle', 980, 980, 0.008, 0.145, 0.28);
+      playTone(ctx, 'sine', 1480, 1480, 0.008, 0.135, 0.2);
       break;
     case 'lb':
-      // Snappy switchboard blup + octave click
-      playFilteredTone(ctx, 'square', 420, 1400, 0, 0.024, 0.26);
-      playTone(ctx, 'triangle', 840, 840, 0, 0.009, 0.2);
+      // Switchboard Flipper Clack: alternating relay groove + crisp snap
+      playTone(ctx, 'square', 480, 480, 0, 0.035, 0.24);
+      playNoiseBurst(ctx, 'bandpass', 1650, 5, 0, 0.018, 0.22);
+      playTone(ctx, 'square', 360, 360, 0.046, 0.035, 0.26);
+      playTone(ctx, 'square', 480, 480, 0.092, 0.055, 0.24);
+      playNoiseBurst(ctx, 'bandpass', 1900, 5, 0.092, 0.018, 0.2);
       break;
     case 'api':
-      // Warm classic menu pip
-      playFilteredTone(ctx, 'square', 580, 1800, 0, 0.026, 0.26);
+      // Friendly 8-Bit Droid Chirp: warm two-syllable GameBoy greeting
+      playTone(ctx, 'square', 520, 520, 0, 0.046, 0.2);
+      playTone(ctx, 'triangle', 520, 520, 0, 0.046, 0.34);
+      playTone(ctx, 'square', 680, 680, 0.058, 0.075, 0.22);
+      playTone(ctx, 'triangle', 680, 680, 0.058, 0.075, 0.36);
       break;
     case 'cache':
-      // Snappy lightweight electric zt
-      playTone(ctx, 'triangle', 1240, 1240, 0, 0.018, 0.26);
-      playTone(ctx, 'triangle', 2480, 2480, 0, 0.008, 0.18);
+      // Electric Wing-Flutter Whir: 3 crisp highpass puffs + triangle flutter accents
+      playNoiseBurst(ctx, 'highpass', 3600, 2, 0, 0.034, 0.26);
+      playTone(ctx, 'triangle', 920, 920, 0, 0.03, 0.26);
+      playNoiseBurst(ctx, 'highpass', 3800, 2, 0.048, 0.034, 0.26);
+      playTone(ctx, 'triangle', 920, 920, 0.048, 0.03, 0.26);
+      playNoiseBurst(ctx, 'highpass', 4000, 2, 0.096, 0.038, 0.28);
+      playTone(ctx, 'triangle', 920, 920, 0.096, 0.036, 0.28);
       break;
     case 'db':
-      // Solid heavy stone thump + sub-knock
-      playTone(ctx, 'triangle', 145, 145, 0, 0.034, 0.44);
-      playTone(ctx, 'sine', 72, 72, 0, 0.024, 0.38);
+      // Deep Hydraulic Disk Chug: weighty two-beat bass thrum + seek click
+      playTone(ctx, 'triangle', 112, 112, 0, 0.052, 0.56);
+      playTone(ctx, 'square', 112, 112, 0, 0.032, 0.2);
+      playNoiseBurst(ctx, 'lowpass', 340, 1.5, 0, 0.026, 0.32);
+      playTone(ctx, 'triangle', 90, 90, 0.064, 0.088, 0.62);
+      playTone(ctx, 'square', 90, 90, 0.064, 0.044, 0.18);
       break;
     case 'external':
-      // Airy floating boop + soft fifth
-      playTone(ctx, 'sine', 620, 620, 0, 0.03, 0.32);
-      playTone(ctx, 'sine', 930, 930, 0, 0.026, 0.14);
+      // Sci-Fi Satellite Sonar Ping: crystalline space-probe ping + sparkle harmonic
+      playTone(ctx, 'sine', 740, 740, 0, 0.155, 0.42);
+      playTone(ctx, 'triangle', 740, 740, 0, 0.12, 0.18);
+      playTone(ctx, 'sine', 1110, 1110, 0.015, 0.135, 0.22);
       break;
   }
 }
