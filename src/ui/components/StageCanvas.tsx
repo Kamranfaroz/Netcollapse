@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MetricSample, NodeConfig, NodeMetricsSnapshot, VisualPacketEvent } from '../../sim';
+import type { MetricSample, NodeConfig, NodeKind, NodeMetricsSnapshot, VisualPacketEvent } from '../../sim';
+import {
+  STAGE_MAX_X,
+  STAGE_MAX_Y,
+  STAGE_MIN_X,
+  STAGE_MIN_Y,
+  STAGE_ZONES,
+  validateNodePlacement,
+  type StagePoint,
+} from '../placement';
+import { playInvalidPlacementSfx } from '../sfx';
 import { computeNodeVisualState } from '../stress';
 import { RangeSlider } from './Controls';
 import { NodeCharacter } from './NodeCharacter';
 
-interface Point {
-  x: number;
-  y: number;
-}
+type Point = StagePoint;
 
-const STAGE_MIN_X = 48;
-const STAGE_MAX_X = 932;
-const STAGE_MIN_Y = 48;
-const STAGE_MAX_Y = 380;
 const DRAG_THRESHOLD_PX = 5;
 
 function clampPoint(p: Point): Point {
@@ -114,6 +117,18 @@ export function StageCanvas({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [customPositions, setCustomPositions] = useState<Record<string, Point>>({});
   const [isDraggingNode, setIsDraggingNode] = useState(false);
+  const [invalidNodeId, setInvalidNodeId] = useState<string | null>(null);
+  const [rejectedNodeId, setRejectedNodeId] = useState<string | null>(null);
+  const [rattleState, setRattleState] = useState<{ id: string | null; nonce: number }>({
+    id: null,
+    nonce: 0,
+  });
+  const [placementToast, setPlacementToast] = useState<{
+    nodeLabel: string;
+    reason: string;
+    suitablePlace: string;
+  } | null>(null);
+
   const dragStateRef = useRef<{
     nodeId: string;
     startClientX: number;
@@ -122,19 +137,49 @@ export function StageCanvas({
     offsetX: number;
     offsetY: number;
     moved: boolean;
+    lastPos: Point;
   } | null>(null);
   const suppressClickRef = useRef(false);
+  const glideRafRef = useRef<number | null>(null);
+  const glideNodeIdRef = useRef<string | null>(null);
+  const rejectTimerRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
-  // Clear manual layout whenever the user switches to a different preset.
+  // Clear manual layout and transient placement alerts whenever the user switches mode/preset.
   useEffect(() => {
     setCustomPositions({});
+    setInvalidNodeId(null);
+    setRejectedNodeId(null);
+    setPlacementToast(null);
+    if (glideRafRef.current !== null) {
+      window.cancelAnimationFrame(glideRafRef.current);
+      glideRafRef.current = null;
+      glideNodeIdRef.current = null;
+    }
   }, [presetId]);
+
+  useEffect(() => {
+    return () => {
+      if (glideRafRef.current !== null) window.cancelAnimationFrame(glideRafRef.current);
+      if (rejectTimerRef.current !== null) window.clearTimeout(rejectTimerRef.current);
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const nodeMap = useMemo(() => {
     const m = new Map<string, NodeMetricsSnapshot>();
     for (const n of sample.nodes) m.set(n.id, n);
     return m;
   }, [sample.nodes]);
+
+  const nodeKinds = useMemo(() => {
+    const m = new Map<string, NodeKind>();
+    m.set('source', 'source');
+    for (const n of sample.nodes) m.set(n.id, n.kind);
+    return m;
+  }, [sample.nodes]);
+  const nodeKindsRef = useRef(nodeKinds);
+  nodeKindsRef.current = nodeKinds;
 
   const apiNodes = useMemo(
     () => sample.nodes.filter((n) => n.kind === 'api'),
@@ -229,6 +274,17 @@ export function StageCanvas({
       if (!svg || !origin) return;
       const pt = clientToSvgPoint(svg, e.clientX, e.clientY);
       if (!pt) return;
+
+      if (glideRafRef.current !== null && glideNodeIdRef.current === nodeId) {
+        window.cancelAnimationFrame(glideRafRef.current);
+        glideRafRef.current = null;
+        glideNodeIdRef.current = null;
+      }
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+
       suppressClickRef.current = false;
       dragStateRef.current = {
         nodeId,
@@ -238,10 +294,55 @@ export function StageCanvas({
         offsetX: origin.x - pt.x,
         offsetY: origin.y - pt.y,
         moved: false,
+        lastPos: origin,
       };
     },
     [layout.pos],
   );
+
+  // Ref-pooled SVG packet animation (ZERO 60Hz React setState).
+  const poolRefs = useRef<(SVGRectElement | null)[]>([]);
+  const activePacketsRef = useRef<ActivePacket[]>([]);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const reducedRef = useRef(reducedMotion);
+  reducedRef.current = reducedMotion;
+  const playingRef = useRef(isPlaying);
+  playingRef.current = isPlaying;
+  const nodeMapRef = useRef(nodeMap);
+  nodeMapRef.current = nodeMap;
+
+  const glideNodeTo = useCallback((nodeId: string, from: Point, to: Point) => {
+    if (glideRafRef.current !== null) {
+      window.cancelAnimationFrame(glideRafRef.current);
+      glideRafRef.current = null;
+    }
+    if (reducedRef.current) {
+      setCustomPositions((prev) => ({ ...prev, [nodeId]: to }));
+      glideNodeIdRef.current = null;
+      return;
+    }
+    glideNodeIdRef.current = nodeId;
+    const startTs = performance.now();
+    const durationMs = 260;
+
+    const step = (ts: number) => {
+      const t = Math.min(1, Math.max(0, (ts - startTs) / durationMs));
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next: Point = {
+        x: from.x + (to.x - from.x) * eased,
+        y: from.y + (to.y - from.y) * eased,
+      };
+      setCustomPositions((prev) => ({ ...prev, [nodeId]: next }));
+      if (t < 1) {
+        glideRafRef.current = window.requestAnimationFrame(step);
+      } else {
+        glideRafRef.current = null;
+        glideNodeIdRef.current = null;
+      }
+    };
+    glideRafRef.current = window.requestAnimationFrame(step);
+  }, []);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
@@ -255,24 +356,79 @@ export function StageCanvas({
         ds.moved = true;
         suppressClickRef.current = true;
         setIsDraggingNode(true);
+        setPlacementToast(null);
       }
       const pt = clientToSvgPoint(svg, e.clientX, e.clientY);
       if (!pt) return;
       const clamped = clampPoint({ x: pt.x + ds.offsetX, y: pt.y + ds.offsetY });
+      ds.lastPos = clamped;
       setCustomPositions((prev) => ({ ...prev, [ds.nodeId]: clamped }));
+
+      const kind = nodeKindsRef.current.get(ds.nodeId);
+      if (kind) {
+        const check = validateNodePlacement(
+          ds.nodeId,
+          kind,
+          clamped,
+          layoutRef.current.pos,
+          nodeKindsRef.current,
+        );
+        setInvalidNodeId(check.valid ? null : ds.nodeId);
+      }
     };
 
     const onUp = () => {
       const ds = dragStateRef.current;
       if (!ds) return;
       const didMove = ds.moved;
+      const nodeId = ds.nodeId;
+      const dropPos = ds.lastPos;
       dragStateRef.current = null;
-      if (didMove) {
-        setIsDraggingNode(false);
-        window.setTimeout(() => {
-          suppressClickRef.current = false;
-        }, 0);
+      if (!didMove) return;
+
+      setIsDraggingNode(false);
+      const kind = nodeKindsRef.current.get(nodeId);
+      if (kind) {
+        const check = validateNodePlacement(
+          nodeId,
+          kind,
+          dropPos,
+          layoutRef.current.pos,
+          nodeKindsRef.current,
+        );
+        if (!check.valid) {
+          playInvalidPlacementSfx();
+          setRattleState((prev) => ({ id: nodeId, nonce: prev.nonce + 1 }));
+          setRejectedNodeId(nodeId);
+          setInvalidNodeId(null);
+          if (rejectTimerRef.current !== null) window.clearTimeout(rejectTimerRef.current);
+          rejectTimerRef.current = window.setTimeout(() => {
+            setRejectedNodeId((cur) => (cur === nodeId ? null : cur));
+          }, 650);
+
+          glideNodeTo(nodeId, dropPos, check.suggestedPos);
+
+          const label = nodeId === 'source' ? 'SOURCE' : (nodeMapRef.current.get(nodeId)?.label ?? nodeId).toUpperCase();
+          setPlacementToast({
+            nodeLabel: label,
+            reason: check.reason ?? 'Invalid placement for this tier.',
+            suitablePlace: check.suitablePlace ?? 'Keep left-to-right traffic flow.',
+          });
+          if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = window.setTimeout(() => {
+            setPlacementToast(null);
+          }, 6000);
+        } else {
+          setInvalidNodeId(null);
+          setPlacementToast(null);
+        }
+      } else {
+        setInvalidNodeId(null);
       }
+
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
     };
 
     window.addEventListener('pointermove', onMove);
@@ -283,17 +439,7 @@ export function StageCanvas({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     };
-  }, []);
-
-  // Ref-pooled SVG packet animation (ZERO 60Hz React setState).
-  const poolRefs = useRef<(SVGRectElement | null)[]>([]);
-  const activePacketsRef = useRef<ActivePacket[]>([]);
-  const layoutRef = useRef(layout);
-  layoutRef.current = layout;
-  const reducedRef = useRef(reducedMotion);
-  reducedRef.current = reducedMotion;
-  const playingRef = useRef(isPlaying);
-  playingRef.current = isPlaying;
+  }, [glideNodeTo]);
 
   useEffect(() => {
     let rafId = 0;
@@ -402,7 +548,7 @@ export function StageCanvas({
         if (suppressClickRef.current) return;
         if (!selectedNodeId) return;
         const target = e.target as Element | null;
-        if (target?.closest('.inspector') || target?.closest('.hit-body')) return;
+        if (target?.closest('.inspector') || target?.closest('.hit-body') || target?.closest('.placement-toast')) return;
         onSelectNode(null);
       }}
     >
@@ -413,6 +559,27 @@ export function StageCanvas({
         preserveAspectRatio="xMidYMid meet"
         aria-label="Distributed architecture simulation graph"
       >
+        {/* Subtle architectural tier zone rails visible in Custom mode or during drags */}
+        {(customMode || isDraggingNode) && (
+          <g pointerEvents="none">
+            {STAGE_ZONES.map((zone, idx) => (
+              <g key={zone.id}>
+                {idx > 0 && (
+                  <line className="zone-rail" x1={zone.x1} y1={24} x2={zone.x1} y2={410} />
+                )}
+                <text
+                  className="zone-label"
+                  x={(zone.x1 + zone.x2) / 2}
+                  y={20}
+                  textAnchor="middle"
+                >
+                  {zone.label}
+                </text>
+              </g>
+            ))}
+          </g>
+        )}
+
         {/* Subtle External 3rd-party dashed boundary frame */}
         {layout.pos.get('external') && (
           <g pointerEvents="none">
@@ -445,11 +612,17 @@ export function StageCanvas({
           const breakerOpen =
             edge.breakerNodeId !== undefined &&
             nodeMap.get(edge.breakerNodeId)?.breakerState === 'OPEN';
+          const flaggedId = invalidNodeId ?? rejectedNodeId;
+          const isInvalidEdge =
+            flaggedId !== null && (edge.from === flaggedId || edge.to === flaggedId);
           const d = `M${edge.a.x},${edge.a.y} L${edge.b.x},${edge.b.y}`;
           return (
             <g key={edge.id}>
-              <path className="edge-pipe" d={d} />
-              <path className={`edge-flow ${breakerOpen ? 'tripped' : ''}`} d={d} />
+              <path className={`edge-pipe ${isInvalidEdge ? 'invalid' : ''}`} d={d} />
+              <path
+                className={`edge-flow ${breakerOpen ? 'tripped' : ''} ${isInvalidEdge ? 'invalid' : ''}`}
+                d={d}
+              />
             </g>
           );
         })}
@@ -543,6 +716,8 @@ export function StageCanvas({
           syntheticBubble={`${sample.rps.toFixed(0)} rps`}
           draggable
           onBodyPointerDown={(e) => startNodeDrag('source', e)}
+          rattleNonce={rattleState.id === 'source' ? rattleState.nonce : 0}
+          isInvalidPlacement={invalidNodeId === 'source' || rejectedNodeId === 'source'}
         />
 
         {/* All Live Simulation Nodes */}
@@ -565,6 +740,8 @@ export function StageCanvas({
               selected={selectedNodeId === node.id}
               draggable
               onBodyPointerDown={(e) => startNodeDrag(node.id, e)}
+              rattleNonce={rattleState.id === node.id ? rattleState.nonce : 0}
+              isInvalidPlacement={invalidNodeId === node.id || rejectedNodeId === node.id}
               onSelect={(id) => {
                 if (suppressClickRef.current) return;
                 onSelectNode(selectedNodeId === id ? null : id);
@@ -583,6 +760,33 @@ export function StageCanvas({
         >
           [ RESET LAYOUT ]
         </button>
+      )}
+
+      {placementToast && (
+        <div className="placement-toast" role="alert" aria-live="polite">
+          <div className="placement-toast-head">
+            <span>INVALID PLACEMENT · {placementToast.nodeLabel}</span>
+            <button
+              type="button"
+              className="sys-btn"
+              style={{ height: 20, padding: '0 6px', fontSize: 10 }}
+              aria-label="Dismiss placement notice"
+              onClick={() => {
+                if (toastTimerRef.current !== null) {
+                  window.clearTimeout(toastTimerRef.current);
+                  toastTimerRef.current = null;
+                }
+                setPlacementToast(null);
+              }}
+            >
+              ×
+            </button>
+          </div>
+          <div>{placementToast.reason}</div>
+          <div className="placement-toast-fit">
+            SUITABLE PLACE: {placementToast.suitablePlace}
+          </div>
+        </div>
       )}
 
       {/* Node Inspector Popover */}

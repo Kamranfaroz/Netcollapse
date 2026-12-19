@@ -278,3 +278,13 @@ export function playUiAckSfx(): void {
   if (!ctx) return;
   playTone(ctx, 'triangle', 660, 880, 0, 0.07, 0.32);
 }
+
+/**
+ * Short 8-bit rejection double-buzz for invalid node drops.
+ */
+export function playInvalidPlacementSfx(): void {
+  const ctx = getContext(true);
+  if (!ctx) return;
+  playTone(ctx, 'square', 175, 160, 0, 0.055, 0.34);
+  playTone(ctx, 'square', 135, 118, 0.07, 0.065, 0.36);
+}

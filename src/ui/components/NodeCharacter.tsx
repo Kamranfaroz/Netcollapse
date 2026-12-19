@@ -351,6 +351,8 @@ export interface NodeCharacterProps {
   onSelect?: (nodeId: string) => void;
   draggable?: boolean;
   onBodyPointerDown?: (e: React.PointerEvent<SVGRectElement>) => void;
+  rattleNonce?: number;
+  isInvalidPlacement?: boolean;
   /** Optional synthetic snapshot override for the Source node. */
   syntheticBubble?: string;
   syntheticStress?: number;
@@ -370,6 +372,8 @@ export function NodeCharacter({
   onSelect,
   draggable = false,
   onBodyPointerDown,
+  rattleNonce = 0,
+  isInvalidPlacement = false,
   syntheticBubble,
   syntheticStress,
 }: NodeCharacterProps) {
@@ -387,6 +391,22 @@ export function NodeCharacter({
       if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!rattleNonce || reducedMotion || !tapRef.current) return;
+    tapRef.current.animate(
+      [
+        { transform: 'translateX(0px)' },
+        { transform: 'translateX(-3.4px)' },
+        { transform: 'translateX(3.0px)' },
+        { transform: 'translateX(-2.2px)' },
+        { transform: 'translateX(1.5px)' },
+        { transform: 'translateX(-0.7px)' },
+        { transform: 'translateX(0px)' },
+      ],
+      { duration: 260, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+    );
+  }, [rattleNonce, reducedMotion]);
 
   const visual = useMemo(() => {
     if (node) {
@@ -621,7 +641,15 @@ export function NodeCharacter({
           />
         )}
 
-        <rect className="floor-glow" x={6} y={20} width={16} height={2} fill={visual.ringColor} pointerEvents="none" />
+        <rect
+          className="floor-glow"
+          x={6}
+          y={20}
+          width={16}
+          height={2}
+          fill={isInvalidPlacement ? '#ff2e4c' : visual.ringColor}
+          pointerEvents="none"
+        />
 
         <g ref={tapRef} style={{ transformOrigin: '14px 16px' }} pointerEvents="none">
           <g className={`tremor ${shakeAmp > 0 ? 'is-shaking' : ''}`}>

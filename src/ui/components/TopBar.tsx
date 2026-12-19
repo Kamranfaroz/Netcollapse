@@ -1,12 +1,11 @@
 import { useRef } from 'react';
 import { playHoverSfx, playUiAckSfx, unlockSfx } from '../sfx';
 
-export type AppMode = 'sandbox' | 'incident' | 'replay';
+export type AppMode = 'sandbox' | 'custom' | 'incident' | 'replay';
 export type PresetKey =
   | 'ecommerce-checkout'
   | 'payment-gateway'
-  | 'read-heavy-catalog'
-  | 'custom-architect';
+  | 'read-heavy-catalog';
 
 export interface TopBarProps {
   mode: AppMode;
@@ -121,6 +120,17 @@ export function TopBar({
           Replay
         </button>
 
+        <span className="topbar-sep" aria-hidden="true" />
+
+        <button
+          type="button"
+          className={`sys-btn custom-tab ${mode === 'custom' ? 'active' : ''}`}
+          onClick={() => onModeChange('custom')}
+          title="Open editable Custom Architecture Builder"
+        >
+          ◆ Custom
+        </button>
+
         {mode === 'sandbox' && (
           <select
             className="sys-select"
@@ -131,12 +141,17 @@ export function TopBar({
             <option value="ecommerce-checkout">ecommerce-checkout</option>
             <option value="payment-gateway">payment-gateway</option>
             <option value="read-heavy-catalog">read-heavy-catalog</option>
-            <option value="custom-architect">custom-architect</option>
           </select>
+        )}
+
+        {mode === 'custom' && (
+          <span className="custom-mode-pill" title="Add, remove, tune, and arrange nodes freely">
+            ARCHITECT · EDITABLE
+          </span>
         )}
       </div>
 
-      {mode === 'sandbox' && (
+      {(mode === 'sandbox' || mode === 'custom') && (
         <div className="topbar-group">
           <button
             type="button"

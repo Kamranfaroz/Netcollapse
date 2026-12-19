@@ -35,7 +35,6 @@ import { TopBar, type AppMode, type PresetKey } from './components/TopBar';
 function buildPreset(key: PresetKey, seed: string): SimConfig {
   if (key === 'payment-gateway') return createPaymentGatewayPreset(seed);
   if (key === 'read-heavy-catalog') return createReadHeavyCatalogPreset(seed);
-  if (key === 'custom-architect') return createCustomArchitectPreset(seed);
   return createEcommerceCheckoutPreset(seed);
 }
 
@@ -116,8 +115,9 @@ export function App() {
   }, []);
 
   const resetSimulation = useCallback(
-    (nextPreset: PresetKey = preset, nextSeed: string = seed) => {
-      const cfg = buildPreset(nextPreset, nextSeed);
+    (nextPreset: PresetKey = preset, nextSeed: string = seed, forceCustom?: boolean) => {
+      const useCustom = forceCustom ?? mode === 'custom';
+      const cfg = useCustom ? createCustomArchitectPreset(nextSeed) : buildPreset(nextPreset, nextSeed);
       const engine = new SimulationEngine(cfg);
       engineRef.current = engine;
       pendingPacketsRef.current = [];
@@ -127,7 +127,7 @@ export function App() {
       setBaseRate(cfg.arrivals[0]?.ratePerS ?? 40);
       setSnapshot(readSnapshot(engine));
     },
-    [preset, seed],
+    [preset, seed, mode],
   );
 
   // Fixed-timestep rAF driver clamped to <= 0.1s (safe on background tabs)
@@ -148,7 +148,7 @@ export function App() {
       lastTs = ts;
       const clampedDt = Math.min(0.1, rawDt);
 
-      if (modeRef.current === 'sandbox' && playingRef.current) {
+      if ((modeRef.current === 'sandbox' || modeRef.current === 'custom') && playingRef.current) {
         const engine = engineRef.current;
         engine.advance(clampedDt * speedRef.current);
         const drained = engine.drainVisualPackets();
@@ -182,7 +182,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      if (modeRef.current !== 'sandbox') return;
+      if (modeRef.current !== 'sandbox' && modeRef.current !== 'custom') return;
       if (e.code === 'Space') {
         e.preventDefault();
         unlockSfx();
@@ -205,9 +205,21 @@ export function App() {
     syncNow();
   };
 
+  const handleModeChange = (next: AppMode) => {
+    if (next === mode) return;
+    setSelectedNodeId(null);
+    setMode(next);
+    if (next === 'custom' && engineRef.current.config.id !== 'custom-architect') {
+      resetSimulation(preset, seed, true);
+    } else if (next === 'sandbox' && engineRef.current.config.id === 'custom-architect') {
+      resetSimulation(preset, seed, false);
+    }
+    playUiAckSfx();
+  };
+
   const handlePresetChange = (next: PresetKey) => {
     setPreset(next);
-    resetSimulation(next, seed);
+    resetSimulation(next, seed, false);
     playUiAckSfx();
   };
 
@@ -257,7 +269,7 @@ export function App() {
 
   const handleToggleCustomNode = useCallback(
     (kind: Exclude<NodeKind, 'source' | 'api'>) => {
-      if (preset !== 'custom-architect') return;
+      if (mode !== 'custom') return;
       const current = readCurrentNodeConfigs();
       const defences = engineRef.current.getDefences();
       const existing = current.find((n) => n.kind === kind);
@@ -282,11 +294,11 @@ export function App() {
         rebuildCustomTopology(nextNodes, { ...defences, circuitBreakers: nextBreakers });
       }
     },
-    [preset, readCurrentNodeConfigs, rebuildCustomTopology],
+    [mode, readCurrentNodeConfigs, rebuildCustomTopology],
   );
 
   const handleAddApiNode = useCallback(() => {
-    if (preset !== 'custom-architect') return;
+    if (mode !== 'custom') return;
     const current = readCurrentNodeConfigs();
     const apis = current.filter((n) => n.kind === 'api');
     if (apis.length >= 6) return;
@@ -305,11 +317,11 @@ export function App() {
       ...(template?.failRate !== undefined ? { failRate: template.failRate } : {}),
     };
     rebuildCustomTopology([...current, nextApi], engineRef.current.getDefences());
-  }, [preset, readCurrentNodeConfigs, rebuildCustomTopology]);
+  }, [mode, readCurrentNodeConfigs, rebuildCustomTopology]);
 
   const handleRemoveCustomNode = useCallback(
     (nodeId: string) => {
-      if (preset !== 'custom-architect') return;
+      if (mode !== 'custom') return;
       const current = readCurrentNodeConfigs();
       const target = current.find((n) => n.id === nodeId);
       if (!target) return;
@@ -318,7 +330,7 @@ export function App() {
       const nextNodes = current.filter((n) => n.id !== nodeId);
       rebuildCustomTopology(nextNodes, engineRef.current.getDefences(), nodeId);
     },
-    [preset, readCurrentNodeConfigs, rebuildCustomTopology],
+    [mode, readCurrentNodeConfigs, rebuildCustomTopology],
   );
 
   const handleUpdateNodeConfig = useCallback(
@@ -348,17 +360,23 @@ export function App() {
   const apiCount = snapshot.latest.nodes.filter((n) => n.kind === 'api').length;
   const baselineP95Ms = engineRef.current.config.baselineP95Ms ?? 120;
 
+  const isLiveMode = mode === 'sandbox' || mode === 'custom';
+  const activeStagePresetId = mode === 'custom' ? 'custom-architect' : preset;
+
   return (
     <div
       className="app-shell"
-      style={mode === 'sandbox' ? undefined : { gridTemplateRows: '48px minmax(0, 1fr)' }}
+      style={isLiveMode ? undefined : { gridTemplateRows: '48px minmax(0, 1fr)' }}
     >
       <TopBar
         mode={mode}
-        onModeChange={setMode}
+        onModeChange={handleModeChange}
         onGoHome={() => {
-          setMode('sandbox');
           setSelectedNodeId(null);
+          if (mode === 'custom' || engineRef.current.config.id === 'custom-architect') {
+            resetSimulation(preset, seed, false);
+          }
+          setMode('sandbox');
         }}
         preset={preset}
         onPresetChange={handlePresetChange}
@@ -381,14 +399,14 @@ export function App() {
       />
 
       <main className="workspace">
-        {mode === 'sandbox' ? (
+        {isLiveMode ? (
           <>
             <ChaosPanel
               baseRate={baseRate}
               onBaseRateChange={handleBaseRateChange}
               simTimeS={snapshot.timeS}
               activeFaults={snapshot.faults}
-              customMode={preset === 'custom-architect'}
+              customMode={mode === 'custom'}
               hasDns={nodeIds.has('dns')}
               hasWaf={nodeIds.has('waf')}
               hasLb={nodeIds.has('lb')}
@@ -441,7 +459,7 @@ export function App() {
             />
 
             <StageCanvas
-              presetId={preset}
+              presetId={activeStagePresetId}
               sample={snapshot.latest}
               baselineP95Ms={baselineP95Ms}
               showBubbles={showBubbles}
@@ -469,7 +487,7 @@ export function App() {
                 syncNow();
               }}
               allowControls
-              customMode={preset === 'custom-architect'}
+              customMode={mode === 'custom'}
               getNodeConfig={handleGetNodeConfig}
               onUpdateNodeConfig={handleUpdateNodeConfig}
               onRemoveNode={handleRemoveCustomNode}
@@ -495,7 +513,7 @@ export function App() {
         )}
       </main>
 
-      {mode === 'sandbox' && (
+      {isLiveMode && (
         <TelemetryDock history={snapshot.history} latest={snapshot.latest} events={snapshot.events} />
       )}
     </div>
