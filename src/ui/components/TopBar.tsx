@@ -232,13 +232,15 @@ export function TopBar({
         >
           SFX
         </button>
-        <span
-          className={`conservation-pill tabular ${conservationOk ? '' : 'bad'}`}
-          title="User-request conservation: arrivals === succeeded + failed + dropped + inFlight"
-        >
-          <span className="status-dot" />
-          {conservationOk ? 'Δ=0 OK' : `Δ=${conservationDelta}`}
-        </span>
+        {!conservationOk && (
+          <span
+            className="conservation-pill tabular bad"
+            title="User-request conservation mismatch: arrivals !== succeeded + failed + dropped + inFlight"
+          >
+            <span className="status-dot" />
+            Δ={conservationDelta}
+          </span>
+        )}
       </div>
     </header>
   );

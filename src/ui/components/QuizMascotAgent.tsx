@@ -223,6 +223,31 @@ function rectsOverlap(a: DOMRect, b: DOMRect, pad = 10): boolean {
   );
 }
 
+function makeRect(p: Pos): DOMRect {
+  return {
+    left: p.x,
+    top: p.y,
+    right: p.x + DOCK_W,
+    bottom: p.y + DOCK_H,
+    width: DOCK_W,
+    height: DOCK_H,
+    x: p.x,
+    y: p.y,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
+function getObstacleRects(): DOMRect[] {
+  if (typeof document === 'undefined') return [];
+  return Array.from(
+    document.querySelectorAll<HTMLElement>(
+      '.incident-card, .inspector, .topbar, .side-panel, .telemetry-dock, .stage-reset-btn, .sprite-group',
+    ),
+  )
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0);
+}
+
 /**
  * If dropped on top of a modal, inspector, or topbar, slide smoothly to the
  * nearest clear margin spot so the mascot never obstructs active controls.
@@ -232,19 +257,6 @@ function nudgeOutOfObstacles(pt: Pos): Pos {
   const obstacles = Array.from(
     document.querySelectorAll<HTMLElement>('.incident-card, .inspector, .topbar'),
   ).map((el) => el.getBoundingClientRect());
-
-  const makeRect = (p: Pos): DOMRect =>
-    ({
-      left: p.x,
-      top: p.y,
-      right: p.x + DOCK_W,
-      bottom: p.y + DOCK_H,
-      width: DOCK_W,
-      height: DOCK_H,
-      x: p.x,
-      y: p.y,
-      toJSON: () => ({}),
-    }) as DOMRect;
 
   if (!obstacles.some((ob) => rectsOverlap(makeRect(pt), ob))) {
     return pt;
@@ -272,6 +284,48 @@ function nudgeOutOfObstacles(pt: Pos): Pos {
     }
   }
   return best;
+}
+
+/**
+ * Picks a random open roaming spot across the viewport that avoids modals,
+ * panels, dock, toolbar, and pipeline mascot nodes.
+ */
+function pickOpenRoamingSpot(current: Pos, rng: () => number): Pos {
+  if (typeof window === 'undefined') return current;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const obstacles = getObstacleRects();
+
+  const raw: Pos[] = [
+    { x: 18, y: 66 },
+    { x: vw - DOCK_W - 18, y: 66 },
+    { x: 18, y: vh - DOCK_H - 18 },
+    { x: vw - DOCK_W - 18, y: vh - DOCK_H - 18 },
+    { x: 18, y: vh / 2 - DOCK_H / 2 },
+    { x: vw - DOCK_W - 18, y: vh / 2 - DOCK_H / 2 },
+  ];
+
+  // Sample interior open grid spots across the stage so it floats freely around items.
+  const cols = 5;
+  const rows = 4;
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      raw.push({
+        x: 24 + ((vw - DOCK_W - 48) * c) / Math.max(1, cols - 1),
+        y: 66 + ((vh - DOCK_H - 88) * r) / Math.max(1, rows - 1),
+      });
+    }
+  }
+
+  const clearSpots = raw
+    .map(clampToViewport)
+    .filter((cand) => !obstacles.some((ob) => rectsOverlap(makeRect(cand), ob, 12)));
+
+  if (clearSpots.length === 0) return current;
+
+  const distant = clearSpots.filter((p) => Math.hypot(p.x - current.x, p.y - current.y) > 90);
+  const pool = distant.length > 0 ? distant : clearSpots;
+  return pool[Math.floor(rng() * pool.length)] ?? pool[0]!;
 }
 
 function AuditorSprite({
@@ -512,12 +566,15 @@ export function QuizMascotAgent({
   const [pos, setPos] = useState<Pos>(() => defaultPos());
   const [hasMoved, setHasMoved] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [isRoaming, setIsRoaming] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
 
   const rngRef = useRef(makeLcg(0x7c9b31));
   const variantIdxRef = useRef(0);
   const skitIdxRef = useRef(0);
   const cycleCountRef = useRef(0);
   const mountChoiceRef = useRef(true);
+  const pauseMountedRef = useRef(false);
   const lastTierRef = useRef<StressTier>(systemTier);
   const modeRef = useRef<AppMode>(mode);
   modeRef.current = mode;
@@ -527,6 +584,8 @@ export function QuizMascotAgent({
   hasMovedRef.current = hasMoved;
   const sceneRef = useRef<ScenePhase>(scene);
   sceneRef.current = scene;
+  const posRef = useRef<Pos>(pos);
+  posRef.current = pos;
   const reducedRef = useRef(reducedMotion);
   reducedRef.current = reducedMotion;
 
@@ -674,7 +733,57 @@ export function QuizMascotAgent({
     [pick, say, scheduleTimer],
   );
 
-  // Main autonomous choreography loop — honours `paused` cleanly.
+  const startAuditorCycleRef = useRef<(returnFromSkit?: boolean) => void>(() => {});
+
+  const scheduleCycleExit = useCallback(() => {
+    const dwellMs = 11000 + Math.floor(rngRef.current() * 2800);
+    scheduleTimer(() => {
+      if (pausedRef.current) return;
+      // Explicit readable farewell phase BEFORE exiting!
+      const byeText = pick(EXIT_LINES);
+      setScene('auditor-farewell');
+      setGaze('squint');
+      say(byeText, 'auditor');
+      const readMs = Math.max(2400, byeText.length * 26 + 1400);
+
+      scheduleTimer(() => {
+        if (pausedRef.current) {
+          setScene('auditor-idle');
+          setGaze('user');
+          return;
+        }
+        setScene('auditor-exit');
+        playJudgeWarpSfx('out');
+
+        scheduleTimer(() => {
+          setScene('away');
+          setSpeechFull('');
+          setSpeechShown('');
+
+          scheduleTimer(() => {
+            if (pausedRef.current) {
+              setScene('auditor-idle');
+              setGaze('user');
+              return;
+            }
+            // Pick a fresh non-blocking open spot on every re-entry
+            if (!hasMovedRef.current) {
+              setIsRoaming(false);
+              setPos(pickOpenRoamingSpot(posRef.current, rngRef.current));
+            }
+            cycleCountRef.current += 1;
+            if (cycleCountRef.current % 2 === 1) {
+              runSkit(() => startAuditorCycleRef.current(true));
+            } else {
+              startAuditorCycleRef.current(false);
+            }
+          }, 2000);
+        }, 380);
+      }, readMs);
+    }, dwellMs);
+  }, [pick, runSkit, say, scheduleTimer]);
+
+  // Main autonomous choreography loop — honours `paused` cleanly with zero dead-end states.
   const startAuditorCycle = useCallback(
     (returnFromSkit = false) => {
       clearScheduled();
@@ -694,96 +803,61 @@ export function QuizMascotAgent({
         setGaze('user');
       }, 420);
 
-      if (pausedRef.current) return;
-
-      const dwellMs = 11000 + Math.floor(rngRef.current() * 2800);
-      scheduleTimer(() => {
-        if (pausedRef.current) return;
-        // Explicit readable farewell phase BEFORE exiting!
-        const byeText = pick(EXIT_LINES);
-        setScene('auditor-farewell');
-        setGaze('squint');
-        say(byeText, 'auditor');
-        const readMs = Math.max(2400, byeText.length * 26 + 1400);
-
-        scheduleTimer(() => {
-          if (pausedRef.current) {
-            setScene('auditor-idle');
-            setGaze('user');
-            return;
-          }
-          setScene('auditor-exit');
-          playJudgeWarpSfx('out');
-
-          scheduleTimer(() => {
-            setScene('away');
-            setSpeechFull('');
-            setSpeechShown('');
-
-            scheduleTimer(() => {
-              if (pausedRef.current) {
-                startAuditorCycle(false);
-                return;
-              }
-              cycleCountRef.current += 1;
-              if (cycleCountRef.current % 2 === 1) {
-                runSkit(() => startAuditorCycle(true));
-              } else {
-                startAuditorCycle(false);
-              }
-            }, 2200);
-          }, 380);
-        }, readMs);
-      }, dwellMs);
+      if (!pausedRef.current) {
+        scheduleCycleExit();
+      }
     },
-    [clearScheduled, pick, runSkit, say, scheduleTimer],
+    [clearScheduled, pick, say, scheduleCycleExit, scheduleTimer],
   );
+  startAuditorCycleRef.current = startAuditorCycle;
 
-  // Start initial cycle on mount
+  // Start initial cycle on mount (pick a clean open spot after layout paints)
   useEffect(() => {
+    const initSpot = window.setTimeout(() => {
+      if (!hasMovedRef.current) {
+        setPos(pickOpenRoamingSpot(posRef.current, rngRef.current));
+      }
+    }, 60);
     startAuditorCycle(false);
     return () => {
+      window.clearTimeout(initSpot);
       clearScheduled();
       if (speechIntervalRef.current !== null) window.clearInterval(speechIntervalRef.current);
       if (hoverClearTimerRef.current !== null) window.clearTimeout(hoverClearTimerRef.current);
     };
   }, [startAuditorCycle, clearScheduled]);
 
-  // React to pause toggle cleanly
+  // React to pause toggle cleanly (skipping initial mount so it never interrupts entry)
   useEffect(() => {
-    if (paused) {
-      clearScheduled();
-      if (sceneRef.current === 'away' || sceneRef.current === 'auditor-exit' || sceneRef.current === 'drag-away') {
-        setScene('auditor-idle');
-        setGaze('user');
-      } else if (sceneRef.current === 'auditor-farewell') {
-        setScene('auditor-idle');
-        setGaze('user');
-      }
-    } else if (sceneRef.current === 'auditor-idle') {
-      // Resume autonomous cycling after a short idle beat
-      scheduleTimer(() => {
-        if (!pausedRef.current) {
-          const byeText = pick(EXIT_LINES);
-          setScene('auditor-farewell');
-          setGaze('squint');
-          say(byeText, 'auditor');
-          const readMs = Math.max(2400, byeText.length * 26 + 1400);
-          scheduleTimer(() => {
-            if (pausedRef.current) return;
-            setScene('auditor-exit');
-            playJudgeWarpSfx('out');
-            scheduleTimer(() => {
-              setScene('away');
-              setSpeechFull('');
-              setSpeechShown('');
-              scheduleTimer(() => startAuditorCycle(false), 2000);
-            }, 380);
-          }, readMs);
-        }
-      }, 9500);
+    if (!pauseMountedRef.current) {
+      pauseMountedRef.current = true;
+      return;
     }
-  }, [paused, clearScheduled, pick, say, scheduleTimer, startAuditorCycle]);
+    clearScheduled();
+    if (paused) {
+      setIsRoaming(false);
+      setScene('auditor-idle');
+      setGaze('user');
+    } else {
+      setScene('auditor-idle');
+      setGaze('user');
+      scheduleCycleExit();
+    }
+  }, [paused, clearScheduled, scheduleCycleExit]);
+
+  // Gentle screen-wide autonomous roaming while idle & unpaused
+  useEffect(() => {
+    if (paused || isDragging || controlsOpen || isHovered || reducedMotion) return;
+    const id = window.setInterval(() => {
+      if (sceneRef.current !== 'auditor-idle') return;
+      const next = pickOpenRoamingSpot(posRef.current, rngRef.current);
+      if (Math.hypot(next.x - posRef.current.x, next.y - posRef.current.y) > 40) {
+        setIsRoaming(true);
+        setPos(next);
+      }
+    }, 4500);
+    return () => window.clearInterval(id);
+  }, [paused, isDragging, controlsOpen, isHovered, reducedMotion]);
 
   // React to live mode switches
   useEffect(() => {
@@ -871,6 +945,7 @@ export function QuizMascotAgent({
         d.moved = true;
         suppressTapRef.current = true;
         setIsDragging(true);
+        setIsRoaming(false);
         setControlsOpen(false);
       }
       const next = clampToViewport({ x: d.originX + dx, y: d.originY + dy });
@@ -917,6 +992,7 @@ export function QuizMascotAgent({
 
   const handleHover = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.pointerType !== 'mouse' || isDragging) return;
+    setIsHovered(true);
     const cur = sceneRef.current;
     if (cur !== 'auditor-idle' && cur !== 'auditor-return') return;
     playJudgeHoverSfx();
@@ -925,6 +1001,7 @@ export function QuizMascotAgent({
   };
 
   const handleLeave = () => {
+    setIsHovered(false);
     if (sceneRef.current === 'auditor-idle' || sceneRef.current === 'auditor-return') {
       setGaze('user');
     }
@@ -973,7 +1050,7 @@ export function QuizMascotAgent({
     <div className="quiz-agent-dock" aria-live="polite">
       <div
         ref={anchorRef}
-        className={`quiz-agent-anchor ${isDragging ? 'is-dragging' : ''}`}
+        className={`quiz-agent-anchor ${isDragging ? 'is-dragging' : isRoaming ? 'is-roaming' : ''}`}
         style={{ transform: `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0)` }}
       >
         {showSpeech && (
@@ -1016,9 +1093,9 @@ export function QuizMascotAgent({
           </div>
         )}
 
+        <div className={`quiz-ground-shadow ${scene === 'away' ? 'is-hidden' : ''}`} />
         <div ref={rigRef} className="quiz-3d-rig">
           <div className="quiz-stage">
-            <div className={`quiz-ground-shadow ${scene === 'away' ? 'is-hidden' : ''}`} />
             {showAuditorSolo && (
               <button
                 ref={auditorBtnRef}

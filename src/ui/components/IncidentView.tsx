@@ -357,10 +357,12 @@ export function IncidentView({
           >
             RESET
           </button>
-          <span className="conservation-pill tabular">
-            <span className="status-dot" />
-            {sample.conservationDelta === 0 ? 'Δ=0 OK' : `Δ=${sample.conservationDelta}`}
-          </span>
+          {sample.conservationDelta !== 0 && (
+            <span className="conservation-pill tabular bad">
+              <span className="status-dot" />
+              Δ={sample.conservationDelta}
+            </span>
+          )}
         </div>
       </div>
 
