@@ -589,7 +589,7 @@ export function StageCanvas({
               width={136}
               height={138}
               fill="none"
-              stroke="#1e2647"
+              stroke="#2c3242"
               strokeWidth={1.2}
               strokeDasharray="5 5"
             />
@@ -645,7 +645,7 @@ export function StageCanvas({
         {/* Diegetic Edge Prop: Token Bucket Reservoir */}
         {rateLimiterEnabled && bucketPos && (
           <g transform={`translate(${bucketPos.x - 12}, ${bucketPos.y - 24})`}>
-            <rect x={0} y={0} width={24} height={48} fill="#070a16" stroke="#3354ff" strokeWidth={1.5} />
+            <rect x={0} y={0} width={24} height={48} fill="#0d0f14" stroke="#3b63d9" strokeWidth={1.5} />
             <rect
               x={2}
               y={46 - Math.round((sample.rateLimiterFill ?? 0) * 44)}
@@ -687,7 +687,7 @@ export function StageCanvas({
         {/* Cache Coalescing Latch Badge */}
         {cacheCoalescing && cacheNode && layout.pos.get('cache') && (
           <g transform={`translate(${layout.pos.get('cache')!.x - 32}, ${layout.pos.get('cache')!.y - 54})`}>
-            <rect x={0} y={0} width={64} height={14} fill="#111a3d" stroke="#38bdf8" strokeWidth={1} />
+            <rect x={0} y={0} width={64} height={14} fill="#1a1e29" stroke="#8fa6ec" strokeWidth={1} />
             <text
               x={32}
               y={10}
@@ -949,7 +949,7 @@ function BreakerGate({
   const color = state === 'OPEN' ? '#ff2e4c' : state === 'HALF_OPEN' ? '#f59e0b' : '#6ee7a8';
   return (
     <g transform={`translate(${x - 14}, ${y - 22})`} pointerEvents="none">
-      <rect x={0} y={0} width={28} height={44} fill="#0c1124" stroke={color} strokeWidth={1.6} />
+      <rect x={0} y={0} width={28} height={44} fill="#13161e" stroke={color} strokeWidth={1.6} />
       {state === 'OPEN' ? (
         <>
           <rect x={4} y={4} width={20} height={36} fill="rgba(255,46,76,0.22)" stroke={color} strokeWidth={1} />

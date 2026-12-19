@@ -68,8 +68,8 @@ function ComparisonChart({
   };
 
   return (
-    <div style={{ background: 'var(--bg)', border: '1px solid var(--line-2)', padding: 10 }}>
-      <div className="panel-row" style={{ marginBottom: 6 }}>
+    <div className="compare-chart">
+      <div className="panel-row">
         <span style={{ fontSize: 10, letterSpacing: '0.1em', color: 'var(--dim)' }}>{title}</span>
         <span className="tabular" style={{ fontSize: 10, color: 'var(--tx-2)' }}>
           max {maxVal.toFixed(maxVal >= 20 ? 0 : 1)}
@@ -77,15 +77,15 @@ function ComparisonChart({
         </span>
       </div>
       <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 108, display: 'block' }}>
-        <line x1={0} y1={h / 2} x2={w} y2={h / 2} stroke="#141a33" strokeDasharray="3 4" />
-        <path d={toPath(baseline)} fill="none" stroke="#ff2e4c" strokeWidth={1.6} strokeDasharray="5 4" />
-        <path d={toPath(hardened)} fill="none" stroke="#6ee7a8" strokeWidth={1.8} />
-        <path d={toPath(actual)} fill="none" stroke="#22d3ee" strokeWidth={2} />
+        <line x1={0} y1={h / 2} x2={w} y2={h / 2} stroke="var(--line)" strokeDasharray="3 4" />
+        <path d={toPath(baseline)} fill="none" stroke="var(--crit)" strokeWidth={1.6} strokeDasharray="5 4" />
+        <path d={toPath(hardened)} fill="none" stroke="var(--ok)" strokeWidth={1.8} />
+        <path d={toPath(actual)} fill="none" stroke="var(--ac-2)" strokeWidth={2} />
       </svg>
-      <div style={{ display: 'flex', gap: 12, fontFamily: 'var(--mono)', fontSize: 9.5, marginTop: 4 }}>
-        <span style={{ color: '#ff2e4c' }}>--- Do-Nothing</span>
-        <span style={{ color: '#22d3ee' }}>— Your Run</span>
-        <span style={{ color: '#6ee7a8' }}>— Day-0 Hardened</span>
+      <div style={{ display: 'flex', gap: 12, fontFamily: 'var(--mono)', fontSize: 9.5, marginTop: 2 }}>
+        <span style={{ color: 'var(--crit)' }}>--- Do-Nothing</span>
+        <span style={{ color: 'var(--ac-2)' }}>— Your Run</span>
+        <span style={{ color: 'var(--ok)' }}>— Day-0 Hardened</span>
       </div>
     </div>
   );
@@ -380,29 +380,49 @@ export function IncidentView({ showBubbles, reducedMotion, seed }: IncidentViewP
         {phase === 'briefing' && (
           <div className="incident-overlay">
             <div className="incident-card">
-              <div className="sec-bar">
-                <span className="idx">BRIEF</span>
-                <span>{scenario.title}</span>
-                <span className="rule" />
+              <div className="incident-head">
+                <div className="incident-eyebrow is-ac">
+                  <span className="dot" />
+                  <span>Incident Briefing</span>
+                </div>
+                <h2 className="incident-title">{scenario.title}</h2>
               </div>
-              <p style={{ margin: 0, fontSize: 13, color: 'var(--tx-2)', lineHeight: 1.55 }}>
-                {scenario.briefing}
-              </p>
-              <div style={{ fontFamily: 'var(--mono)', fontSize: 10.5, color: 'var(--dim)' }}>
-                SEED: <span style={{ color: 'var(--tx)' }}>{seed}</span> · PRESET: {scenario.preset} · TRIGGER: {scenario.trigger.kind} ≥ {scenario.trigger.value}
+              <div className="incident-body">
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--tx-2)', lineHeight: 1.6 }}>
+                  {scenario.briefing}
+                </p>
+                <div className="incident-meta-row">
+                  <div className="incident-meta-cell">
+                    <span>Seed</span>
+                    <strong>{seed}</strong>
+                  </div>
+                  <div className="incident-meta-cell">
+                    <span>Topology</span>
+                    <strong>{scenario.preset}</strong>
+                  </div>
+                  <div className="incident-meta-cell">
+                    <span>Trigger</span>
+                    <strong>
+                      {scenario.trigger.kind} ≥ {scenario.trigger.value}
+                    </strong>
+                  </div>
+                </div>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <div className="incident-foot">
+                <span style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--dim)' }}>
+                  Live simulation — decisions alter real engine state.
+                </span>
                 <button
                   type="button"
                   className="sys-btn active"
-                  style={{ height: 34, padding: '0 16px' }}
+                  style={{ height: 32, padding: '0 16px', fontWeight: 600 }}
                   onClick={() => {
                     unlockSfx();
                     playUiAckSfx();
                     setPhase('running');
                   }}
                 >
-                  [ START INCIDENT ]
+                  Start Incident
                 </button>
               </div>
             </div>
@@ -412,68 +432,76 @@ export function IncidentView({ showBubbles, reducedMotion, seed }: IncidentViewP
         {/* Decision Trigger Overlay */}
         {phase === 'decision' && (
           <div className="incident-overlay">
-            <div className="incident-card" style={{ borderLeftColor: 'var(--crit)', maxWidth: 680 }}>
-              <div className="sec-bar">
-                <span className="idx" style={{ borderColor: 'var(--crit)', color: '#ffd4dc' }}>
-                  ALERT
-                </span>
-                <span style={{ color: '#ff8ca0' }}>
-                  TRIGGERED AT T+{sample.timeS.toFixed(1)}s — CHOOSE RESPONSE
-                </span>
-                <span className="rule" />
+            <div className="incident-card is-alert">
+              <div className="incident-head">
+                <div className="incident-eyebrow is-crit tabular">
+                  <span className="dot" />
+                  <span>Alert · Triggered at T+{sample.timeS.toFixed(1)}s</span>
+                </div>
+                <h2 className="incident-title">Choose incident response</h2>
               </div>
 
-              <div className="decision-grid">
-                <div>
-                  <div style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--ac-2)', marginBottom: 6 }}>
-                    1. IMMEDIATE FIX (STOP THE BLEEDING)
+              <div className="incident-body" style={{ paddingTop: 14, paddingBottom: 6 }}>
+                <div className="decision-grid">
+                  <div className="decision-col">
+                    <div className="decision-col-head">
+                      <strong>01 · IMMEDIATE FIX</strong>
+                      <span>Stop the bleeding</span>
+                    </div>
+                    <div className="decision-list">
+                      {scenario.immediateChoices.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`choice-btn ${selectedImm.id === c.id ? 'selected' : ''}`}
+                          onClick={() => setSelectedImm(c)}
+                        >
+                          <span className="choice-radio" aria-hidden="true" />
+                          <span className="choice-copy">
+                            <strong>{c.label}</strong>
+                            <span>{c.summary}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {scenario.immediateChoices.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        className={`choice-btn ${selectedImm.id === c.id ? 'selected' : ''}`}
-                        onClick={() => setSelectedImm(c)}
-                      >
-                        <strong>{c.label}</strong>
-                        <span>{c.summary}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
 
-                <div>
-                  <div style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--ok)', marginBottom: 6 }}>
-                    2. PERMANENT FIX (HARDEN ARCHITECTURE)
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {scenario.permanentChoices.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        className={`choice-btn ${selectedPerm.id === c.id ? 'selected' : ''}`}
-                        onClick={() => setSelectedPerm(c)}
-                      >
-                        <strong>{c.label}</strong>
-                        <span>{c.summary}</span>
-                      </button>
-                    ))}
+                  <div className="decision-col">
+                    <div className="decision-col-head">
+                      <strong>02 · PERMANENT FIX</strong>
+                      <span>Harden architecture</span>
+                    </div>
+                    <div className="decision-list">
+                      {scenario.permanentChoices.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`choice-btn accent-ok ${selectedPerm.id === c.id ? 'selected' : ''}`}
+                          onClick={() => setSelectedPerm(c)}
+                        >
+                          <span className="choice-radio" aria-hidden="true" />
+                          <span className="choice-copy">
+                            <strong>{c.label}</strong>
+                            <span>{c.summary}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="incident-foot">
                 <span style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--dim)' }}>
                   No scripted outcomes — the engine plays out your exact choices live.
                 </span>
                 <button
                   type="button"
                   className="sys-btn active"
-                  style={{ height: 34, padding: '0 16px' }}
+                  style={{ height: 32, padding: '0 16px', fontWeight: 600 }}
                   onClick={handleApplyChoices}
                 >
-                  [ APPLY &amp; RESUME ]
+                  Apply &amp; Resume
                 </button>
               </div>
             </div>
@@ -483,83 +511,89 @@ export function IncidentView({ showBubbles, reducedMotion, seed }: IncidentViewP
         {/* Counterfactual Debrief & Post-Mortem */}
         {phase === 'complete' && evaluation && (
           <div className="incident-overlay">
-            <div className="incident-card" style={{ maxWidth: 820, maxHeight: '92%', overflowY: 'auto' }}>
-              <div className="sec-bar">
-                <span className="idx">DEBRIEF</span>
-                <span>{evaluation.scenarioTitle} · SEED {evaluation.seed}</span>
-                <span className="rule" />
-                <span style={{ color: 'var(--ok)', fontWeight: 700 }}>
-                  SCORE {evaluation.compositeScore}/100 · GRADE {evaluation.hardeningGrade}
-                </span>
+            <div className="incident-card is-debrief">
+              <div className="incident-head">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <div className="incident-eyebrow is-ok tabular">
+                    <span className="dot" />
+                    <span>Debrief · Seed {evaluation.seed}</span>
+                  </div>
+                  <span style={{ fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--ok)', fontWeight: 700 }} className="tabular">
+                    Score {evaluation.compositeScore}/100 · Grade {evaluation.hardeningGrade}
+                  </span>
+                </div>
+                <h2 className="incident-title">{evaluation.scenarioTitle}</h2>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
-                <div className="kpi-tile">
-                  <span>AVAILABILITY</span>
-                  <strong>{(evaluation.actual.availability * 100).toFixed(1)}%</strong>
+              <div className="incident-body">
+                <div className="kpi-strip">
+                  <div className="kpi-tile">
+                    <span>AVAILABILITY</span>
+                    <strong>{(evaluation.actual.availability * 100).toFixed(1)}%</strong>
+                  </div>
+                  <div className="kpi-tile">
+                    <span>TIME TO RECOVER</span>
+                    <strong>
+                      {evaluation.actual.timeToRecoverS !== null
+                        ? `${evaluation.actual.timeToRecoverS.toFixed(1)}s`
+                        : 'NEVER'}
+                    </strong>
+                  </div>
+                  <div className="kpi-tile">
+                    <span>REVENUE SAVED</span>
+                    <strong style={{ color: evaluation.revenueSaved >= 0 ? 'var(--ok)' : 'var(--crit)' }}>
+                      ${evaluation.revenueSaved.toFixed(0)}
+                    </strong>
+                  </div>
+                  <div className="kpi-tile">
+                    <span>HARDENING</span>
+                    <strong>
+                      {evaluation.hardeningGrade} ({evaluation.errorReductionPct.toFixed(0)}% ↓ err)
+                    </strong>
+                  </div>
                 </div>
-                <div className="kpi-tile">
-                  <span>TIME TO RECOVER</span>
-                  <strong>
-                    {evaluation.actual.timeToRecoverS !== null
-                      ? `${evaluation.actual.timeToRecoverS.toFixed(1)}s`
-                      : 'NEVER'}
-                  </strong>
-                </div>
-                <div className="kpi-tile">
-                  <span>REVENUE SAVED</span>
-                  <strong style={{ color: evaluation.revenueSaved >= 0 ? 'var(--ok)' : 'var(--crit)' }}>
-                    ${evaluation.revenueSaved.toFixed(0)}
-                  </strong>
-                </div>
-                <div className="kpi-tile">
-                  <span>HARDENING</span>
-                  <strong>
-                    {evaluation.hardeningGrade} ({evaluation.errorReductionPct.toFixed(0)}% ↓ err)
-                  </strong>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18 }}>
+                  <ComparisonChart
+                    title="ERROR RATE (%)"
+                    baseline={evaluation.baseline.history.map((s) => s.errorRate)}
+                    actual={evaluation.actual.history.map((s) => s.errorRate)}
+                    hardened={evaluation.hardened.history.map((s) => s.errorRate)}
+                    unit="%"
+                    scale={100}
+                  />
+                  <ComparisonChart
+                    title="P95 LATENCY (MS)"
+                    baseline={evaluation.baseline.history.map((s) => s.p95Ms)}
+                    actual={evaluation.actual.history.map((s) => s.p95Ms)}
+                    hardened={evaluation.hardened.history.map((s) => s.p95Ms)}
+                    unit="ms"
+                  />
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <ComparisonChart
-                  title="ERROR RATE (%)"
-                  baseline={evaluation.baseline.history.map((s) => s.errorRate)}
-                  actual={evaluation.actual.history.map((s) => s.errorRate)}
-                  hardened={evaluation.hardened.history.map((s) => s.errorRate)}
-                  unit="%"
-                  scale={100}
-                />
-                <ComparisonChart
-                  title="P95 LATENCY (MS)"
-                  baseline={evaluation.baseline.history.map((s) => s.p95Ms)}
-                  actual={evaluation.actual.history.map((s) => s.p95Ms)}
-                  hardened={evaluation.hardened.history.map((s) => s.p95Ms)}
-                  unit="ms"
-                />
-              </div>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+              <div className="incident-foot">
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button type="button" className="sys-btn" onClick={handleDownloadMd}>
-                    [ EXPORT .MD ]
+                    Export .md
                   </button>
                   <button type="button" className="sys-btn" onClick={handleDownloadJson}>
-                    [ EXPORT .JSON ]
+                    Export .json
                   </button>
                   <button type="button" className="sys-btn" onClick={() => void handleCopyMd()}>
-                    {copyStatus ? `[ ${copyStatus} ]` : '[ COPY MD ]'}
+                    {copyStatus ? copyStatus : 'Copy MD'}
                   </button>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button type="button" className="sys-btn" onClick={() => resetIncident(scenario)}>
-                    [ RETRY ]
+                    Retry
                   </button>
                   <button
                     type="button"
                     className="sys-btn active"
                     onClick={() => handleSelectScenario((scenarioIdx + 1) % SCENARIOS.length)}
                   >
-                    [ NEXT SCENARIO ]
+                    Next Scenario
                   </button>
                 </div>
               </div>

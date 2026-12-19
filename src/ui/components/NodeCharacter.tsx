@@ -760,7 +760,7 @@ export function NodeCharacter({
                           ? visual.tier === 'critical'
                             ? '#fde047'
                             : '#facc15'
-                          : '#141a33'
+                          : '#1f2430'
                       }
                     />
                   ))}
@@ -923,7 +923,7 @@ export function NodeCharacter({
             width={88}
             height={17}
             fill="rgba(10,14,29,0.94)"
-            stroke={visual.tier === 'nominal' ? '#1e2647' : visual.ringColor}
+            stroke={visual.tier === 'nominal' ? '#2c3242' : visual.ringColor}
             strokeWidth={1}
           />
           <text

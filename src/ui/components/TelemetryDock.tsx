@@ -39,7 +39,7 @@ function Sparkline({ label, value, color, data, maxFloor, unit = '' }: SparkProp
         </span>
       </div>
       <svg className="spark-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
-        <line x1={0} y1={h / 2} x2={w} y2={h / 2} stroke="#141a33" strokeWidth={1} strokeDasharray="3 4" />
+        <line x1={0} y1={h / 2} x2={w} y2={h / 2} stroke="#1f2430" strokeWidth={1} strokeDasharray="3 4" />
         {areaPath && <path d={areaPath} fill={color} opacity={0.14} />}
         {linePath && <path d={linePath} fill="none" stroke={color} strokeWidth={1.7} />}
       </svg>
