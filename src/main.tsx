@@ -1,5 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { App } from './ui/App';
+import './ui/styles/tokens.css';
 
 const container = document.getElementById('root');
 if (!container) {
@@ -8,9 +10,6 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <main>
-      <h1>NetCollapse</h1>
-      <p>Simulation engine phase complete. UI phase pending visual references.</p>
-    </main>
+    <App />
   </StrictMode>,
 );

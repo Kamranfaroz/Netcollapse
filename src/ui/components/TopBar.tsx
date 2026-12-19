@@ -1,0 +1,187 @@
+import { unlockSfx } from '../sfx';
+
+export type AppMode = 'sandbox' | 'incident' | 'replay';
+export type PresetKey = 'ecommerce-checkout' | 'payment-gateway' | 'read-heavy-catalog';
+
+export interface TopBarProps {
+  mode: AppMode;
+  onModeChange: (mode: AppMode) => void;
+  preset: PresetKey;
+  onPresetChange: (preset: PresetKey) => void;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
+  onStep: () => void;
+  speed: number;
+  onSpeedChange: (speed: number) => void;
+  seed: string;
+  onSeedChange: (seed: string) => void;
+  onReset: () => void;
+  simTimeS: number;
+  showBubbles: boolean;
+  onToggleBubbles: () => void;
+  reducedMotion: boolean;
+  onToggleMotion: () => void;
+  sfxOn: boolean;
+  onToggleSfx: () => void;
+  conservationDelta: number;
+}
+
+const SPEEDS = [0.5, 1, 2, 4];
+
+export function TopBar({
+  mode,
+  onModeChange,
+  preset,
+  onPresetChange,
+  isPlaying,
+  onTogglePlay,
+  onStep,
+  speed,
+  onSpeedChange,
+  seed,
+  onSeedChange,
+  onReset,
+  simTimeS,
+  showBubbles,
+  onToggleBubbles,
+  reducedMotion,
+  onToggleMotion,
+  sfxOn,
+  onToggleSfx,
+  conservationDelta,
+}: TopBarProps) {
+  const conservationOk = conservationDelta === 0;
+
+  return (
+    <header className="topbar" onPointerDown={() => unlockSfx()}>
+      <div className="topbar-group">
+        <div className="brand-mark">
+          <span className="brand-idx">NC</span>
+          <span>NetCollapse</span>
+        </div>
+
+        <button
+          type="button"
+          className={`sys-btn ${mode === 'sandbox' ? 'active' : ''}`}
+          onClick={() => onModeChange('sandbox')}
+        >
+          Sandbox
+        </button>
+        <button
+          type="button"
+          className={`sys-btn ${mode === 'incident' ? 'active' : ''}`}
+          onClick={() => onModeChange('incident')}
+        >
+          Incident
+        </button>
+        <button
+          type="button"
+          className={`sys-btn ${mode === 'replay' ? 'active' : ''}`}
+          onClick={() => onModeChange('replay')}
+        >
+          Replay
+        </button>
+
+        {mode === 'sandbox' && (
+          <select
+            className="sys-select"
+            aria-label="Architecture preset"
+            value={preset}
+            onChange={(e) => onPresetChange(e.target.value as PresetKey)}
+          >
+            <option value="ecommerce-checkout">ecommerce-checkout</option>
+            <option value="payment-gateway">payment-gateway</option>
+            <option value="read-heavy-catalog">read-heavy-catalog</option>
+          </select>
+        )}
+      </div>
+
+      {mode === 'sandbox' && (
+        <div className="topbar-group">
+          <button
+            type="button"
+            className={`sys-btn ${isPlaying ? 'ok-active' : 'active'}`}
+            onClick={onTogglePlay}
+            title="Play/Pause (Space)"
+          >
+            {isPlaying ? '● RUN' : '❚❚ PAUSE'}
+          </button>
+          <button type="button" className="sys-btn" onClick={onStep} title="Step +0.5s (.)">
+            +0.5s
+          </button>
+          {SPEEDS.map((sp) => (
+            <button
+              key={sp}
+              type="button"
+              className={`sys-btn ${speed === sp ? 'active' : ''}`}
+              style={{ padding: '0 6px' }}
+              onClick={() => onSpeedChange(sp)}
+            >
+              {sp}×
+            </button>
+          ))}
+          <input
+            type="text"
+            className="sys-input tabular"
+            aria-label="PRNG Seed"
+            value={seed}
+            placeholder="seed"
+            onChange={(e) => onSeedChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') onReset();
+            }}
+          />
+          <button type="button" className="sys-btn" onClick={onReset} title="Reset (R)">
+            RESET
+          </button>
+          <span
+            className="tabular"
+            style={{
+              fontFamily: 'var(--mono)',
+              fontSize: 10.5,
+              color: 'var(--tx-2)',
+              minWidth: 48,
+              textAlign: 'right',
+            }}
+          >
+            T+{simTimeS.toFixed(1)}s
+          </span>
+        </div>
+      )}
+
+      <div className="topbar-group">
+        <button
+          type="button"
+          className={`sys-btn ${showBubbles ? 'active' : ''}`}
+          onClick={onToggleBubbles}
+          title="Toggle live diagnostic bubbles"
+        >
+          BUB
+        </button>
+        <button
+          type="button"
+          className={`sys-btn ${!reducedMotion ? 'active' : ''}`}
+          onClick={onToggleMotion}
+          title="Toggle motion"
+        >
+          FX
+        </button>
+        <button
+          type="button"
+          className={`sys-btn ${sfxOn ? 'active' : ''}`}
+          onClick={onToggleSfx}
+          title="Toggle procedural sound effects"
+        >
+          SFX
+        </button>
+        <span
+          className={`conservation-pill tabular ${conservationOk ? '' : 'bad'}`}
+          title="User-request conservation: arrivals === succeeded + failed + dropped + inFlight"
+        >
+          <span className="status-dot" />
+          {conservationOk ? 'Δ=0 OK' : `Δ=${conservationDelta}`}
+        </span>
+      </div>
+    </header>
+  );
+}

@@ -1,0 +1,490 @@
+import { useEffect, useMemo, useRef } from 'react';
+import type { MetricSample, NodeMetricsSnapshot, VisualPacketEvent } from '../../sim';
+import { computeNodeVisualState } from '../stress';
+import { NodeCharacter } from './NodeCharacter';
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface EdgeDef {
+  id: string;
+  from: string;
+  to: string;
+  a: Point;
+  b: Point;
+  breakerNodeId?: string;
+}
+
+interface ActivePacket {
+  el: SVGRectElement;
+  a: Point;
+  b: Point;
+  progress: number;
+  speed: number;
+  edgeId: string;
+}
+
+const MAX_PACKETS_PER_EDGE = 60;
+const POOL_SIZE = 240;
+
+function packetColor(evt: VisualPacketEvent): string {
+  if (evt.outcome === '429' || evt.outcome === '503' || evt.outcome === 'timeout') return '#ff2e4c';
+  if (evt.outcome === 'blocked') return '#c084fc';
+  if (evt.isRetry) return '#f59e0b';
+  if (evt.malicious) return '#f472b6';
+  if (evt.coalesced) return '#38bdf8';
+  return '#6ee7a8';
+}
+
+export interface StageCanvasProps {
+  presetId: string;
+  sample: MetricSample;
+  baselineP95Ms: number;
+  showBubbles: boolean;
+  reducedMotion: boolean;
+  selectedNodeId: string | null;
+  onSelectNode: (nodeId: string | null) => void;
+  onSlowNode: (nodeId: string) => void;
+  onCrashNode: (nodeId: string) => void;
+  rateLimiterEnabled: boolean;
+  cacheCoalescing: boolean;
+  /** Mutable packet queue drained smoothly by the stage's rAF loop. */
+  pendingPacketsRef: React.MutableRefObject<VisualPacketEvent[]>;
+  isPlaying: boolean;
+}
+
+export function StageCanvas({
+  presetId,
+  sample,
+  baselineP95Ms,
+  showBubbles,
+  reducedMotion,
+  selectedNodeId,
+  onSelectNode,
+  onSlowNode,
+  onCrashNode,
+  rateLimiterEnabled,
+  cacheCoalescing,
+  pendingPacketsRef,
+  isPlaying,
+}: StageCanvasProps) {
+  const nodeMap = useMemo(() => {
+    const m = new Map<string, NodeMetricsSnapshot>();
+    for (const n of sample.nodes) m.set(n.id, n);
+    return m;
+  }, [sample.nodes]);
+
+  const apiNodes = useMemo(
+    () => sample.nodes.filter((n) => n.kind === 'api'),
+    [sample.nodes],
+  );
+
+  // Compute clean schematic positions for any preset and dynamic API pool count.
+  const layout = useMemo(() => {
+    const pos = new Map<string, Point>();
+    pos.set('source', { x: 76, y: 215 });
+
+    const hasDns = nodeMap.has('dns');
+    const hasWaf = nodeMap.has('waf');
+    const hasLb = nodeMap.has('lb');
+    const hasCache = nodeMap.has('cache');
+    const hasDb = nodeMap.has('db');
+    const hasExt = nodeMap.has('external');
+
+    if (presetId === 'ecommerce-checkout') {
+      if (hasDns) pos.set('dns', { x: 205, y: 215 });
+      if (hasWaf) pos.set('waf', { x: 332, y: 215 });
+      if (hasLb) pos.set('lb', { x: 468, y: 215 });
+    } else if (hasLb) {
+      pos.set('lb', { x: 270, y: 215 });
+    }
+
+    const apiX = presetId === 'ecommerce-checkout' ? 616 : 495;
+    const count = Math.max(1, apiNodes.length);
+    const span = count === 1 ? 0 : Math.min(250, (count - 1) * 124);
+    const topY = 215 - span / 2;
+    apiNodes.forEach((n, idx) => {
+      pos.set(n.id, { x: apiX, y: topY + (count === 1 ? 0 : (span / (count - 1)) * idx) });
+    });
+
+    if (hasCache && hasDb && hasExt) {
+      pos.set('cache', { x: 768, y: 120 });
+      pos.set('db', { x: 904, y: 120 });
+      pos.set('external', { x: 836, y: 315 });
+    } else if (hasCache && hasDb) {
+      pos.set('cache', { x: 720, y: 215 });
+      pos.set('db', { x: 882, y: 215 });
+    } else if (hasExt) {
+      pos.set('external', { x: 785, y: 215 });
+    }
+
+    const edges: EdgeDef[] = [];
+    const link = (from: string, to: string, breakerNodeId?: string) => {
+      const a = pos.get(from);
+      const b = pos.get(to);
+      if (!a || !b) return;
+      edges.push({ id: `${from}->${to}`, from, to, a, b, ...(breakerNodeId ? { breakerNodeId } : {}) });
+    };
+
+    const entryTarget = hasDns ? 'dns' : hasWaf ? 'waf' : hasLb ? 'lb' : apiNodes[0]?.id;
+    if (entryTarget) link('source', entryTarget);
+    if (hasDns && hasWaf) link('dns', 'waf');
+    if (hasWaf && hasLb) link('waf', 'lb');
+    if (hasDns && !hasWaf && hasLb) link('dns', 'lb');
+
+    const lbOrSource = hasLb ? 'lb' : 'source';
+    for (const api of apiNodes) {
+      link(lbOrSource, api.id);
+      if (hasCache) link(api.id, 'cache');
+      else if (hasDb) link(api.id, 'db', 'db');
+      if (hasExt) link(api.id, 'external', 'external');
+    }
+    if (hasCache && hasDb) link('cache', 'db', 'db');
+
+    return { pos, edges };
+  }, [presetId, nodeMap, apiNodes]);
+
+  // Ref-pooled SVG packet animation (ZERO 60Hz React setState).
+  const poolRefs = useRef<(SVGRectElement | null)[]>([]);
+  const activePacketsRef = useRef<ActivePacket[]>([]);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const reducedRef = useRef(reducedMotion);
+  reducedRef.current = reducedMotion;
+  const playingRef = useRef(isPlaying);
+  playingRef.current = isPlaying;
+
+  useEffect(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.08, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      const active = activePacketsRef.current;
+
+      // Spawn pending packets into free pool slots (capped per edge)
+      const pending = pendingPacketsRef.current;
+      if (pending.length > 0 && !reducedRef.current) {
+        pendingPacketsRef.current = [];
+        const edgeCounts = new Map<string, number>();
+        for (const p of active) {
+          edgeCounts.set(p.edgeId, (edgeCounts.get(p.edgeId) ?? 0) + 1);
+        }
+
+        const used = new Set(active.map((p) => p.el));
+        for (const evt of pending) {
+          if (active.length >= POOL_SIZE) break;
+          const a = layoutRef.current.pos.get(evt.fromNodeId);
+          const b = layoutRef.current.pos.get(evt.toNodeId);
+          if (!a || !b) continue;
+          const edgeId = `${evt.fromNodeId}->${evt.toNodeId}`;
+          const count = edgeCounts.get(edgeId) ?? 0;
+          if (count >= MAX_PACKETS_PER_EDGE) continue;
+          edgeCounts.set(edgeId, count + 1);
+
+          const slot = poolRefs.current.find((el) => el !== null && !used.has(el));
+          if (!slot) break;
+          used.add(slot);
+          slot.setAttribute('fill', packetColor(evt));
+          slot.setAttribute('opacity', '1');
+          active.push({
+            el: slot,
+            a,
+            b,
+            progress: 0,
+            speed: evt.outcome === 'inflight' ? 1.8 : 2.3,
+            edgeId,
+          });
+        }
+      } else if (reducedRef.current && pending.length > 0) {
+        pendingPacketsRef.current = [];
+      }
+
+      // Advance active packets directly via DOM transform
+      if (playingRef.current || active.length > 0) {
+        for (let i = active.length - 1; i >= 0; i -= 1) {
+          const p = active[i]!;
+          p.progress += dt * (playingRef.current ? p.speed : 0);
+          if (p.progress >= 1 || reducedRef.current) {
+            p.el.setAttribute('opacity', '0');
+            active.splice(i, 1);
+            continue;
+          }
+          const px = p.a.x + (p.b.x - p.a.x) * p.progress - 3;
+          const py = p.a.y + (p.b.y - p.a.y) * p.progress - 3;
+          p.el.setAttribute('transform', `translate(${px.toFixed(1)}, ${py.toFixed(1)})`);
+        }
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [pendingPacketsRef]);
+
+  const selectedNode = selectedNodeId ? nodeMap.get(selectedNodeId) : undefined;
+  const selectedVisual = selectedNode ? computeNodeVisualState(selectedNode, baselineP95Ms) : undefined;
+
+  const dbNode = nodeMap.get('db');
+  const extNode = nodeMap.get('external');
+  const cacheNode = nodeMap.get('cache');
+
+  // Token bucket position sits right before LB
+  const lbPos = layout.pos.get('lb');
+  const bucketPos = lbPos ? { x: lbPos.x - 66, y: lbPos.y } : null;
+
+  const sourceStress = Math.min(1, sample.rps / 220);
+
+  return (
+    <div className="stage-container">
+      <svg
+        className="stage-svg"
+        viewBox="0 0 980 430"
+        preserveAspectRatio="xMidYMid meet"
+        aria-label="Distributed architecture simulation graph"
+      >
+        {/* Subtle External 3rd-party dashed boundary frame */}
+        {layout.pos.get('external') && (
+          <g pointerEvents="none">
+            <rect
+              x={layout.pos.get('external')!.x - 68}
+              y={layout.pos.get('external')!.y - 56}
+              width={136}
+              height={138}
+              fill="none"
+              stroke="#1e2647"
+              strokeWidth={1.2}
+              strokeDasharray="5 5"
+            />
+            <text
+              x={layout.pos.get('external')!.x}
+              y={layout.pos.get('external')!.y - 62}
+              textAnchor="middle"
+              fill="#7d86a6"
+              fontFamily="ui-monospace, Consolas, monospace"
+              fontSize={9}
+              letterSpacing="0.12em"
+            >
+              3RD PARTY
+            </text>
+          </g>
+        )}
+
+        {/* Base pipes + animated flow lines */}
+        {layout.edges.map((edge) => {
+          const breakerOpen =
+            edge.breakerNodeId !== undefined &&
+            nodeMap.get(edge.breakerNodeId)?.breakerState === 'OPEN';
+          const d = `M${edge.a.x},${edge.a.y} L${edge.b.x},${edge.b.y}`;
+          return (
+            <g key={edge.id}>
+              <path className="edge-pipe" d={d} />
+              <path className={`edge-flow ${breakerOpen ? 'tripped' : ''}`} d={d} />
+            </g>
+          );
+        })}
+
+        {/* Pooled 60fps Pixel Packets */}
+        <g pointerEvents="none">
+          {Array.from({ length: POOL_SIZE }).map((_, i) => (
+            <rect
+              key={i}
+              ref={(el) => {
+                poolRefs.current[i] = el;
+              }}
+              width={6}
+              height={6}
+              opacity={0}
+            />
+          ))}
+        </g>
+
+        {/* Diegetic Edge Prop: Token Bucket Reservoir */}
+        {rateLimiterEnabled && bucketPos && (
+          <g transform={`translate(${bucketPos.x - 12}, ${bucketPos.y - 24})`}>
+            <rect x={0} y={0} width={24} height={48} fill="#070a16" stroke="#3354ff" strokeWidth={1.5} />
+            <rect
+              x={2}
+              y={46 - Math.round((sample.rateLimiterFill ?? 0) * 44)}
+              width={20}
+              height={Math.round((sample.rateLimiterFill ?? 0) * 44)}
+              fill={(sample.rateLimiterFill ?? 1) < 0.25 ? '#ff2e4c' : 'rgba(51,84,255,0.65)'}
+            />
+            <text
+              x={12}
+              y={-5}
+              textAnchor="middle"
+              fill="#9aaeff"
+              fontFamily="ui-monospace, Consolas, monospace"
+              fontSize={8.5}
+            >
+              RL
+            </text>
+          </g>
+        )}
+
+        {/* Diegetic Edge Prop: Circuit Breaker Gates */}
+        {dbNode?.breakerState && layout.pos.get('db') && (
+          <BreakerGate
+            x={layout.pos.get('db')!.x - 68}
+            y={layout.pos.get('db')!.y}
+            state={dbNode.breakerState}
+            remainingS={dbNode.breakerOpenRemainingS ?? 0}
+          />
+        )}
+        {extNode?.breakerState && layout.pos.get('external') && (
+          <BreakerGate
+            x={layout.pos.get('external')!.x - 84}
+            y={layout.pos.get('external')!.y}
+            state={extNode.breakerState}
+            remainingS={extNode.breakerOpenRemainingS ?? 0}
+          />
+        )}
+
+        {/* Cache Coalescing Latch Badge */}
+        {cacheCoalescing && cacheNode && layout.pos.get('cache') && (
+          <g transform={`translate(${layout.pos.get('cache')!.x - 32}, ${layout.pos.get('cache')!.y - 54})`}>
+            <rect x={0} y={0} width={64} height={14} fill="#111a3d" stroke="#38bdf8" strokeWidth={1} />
+            <text
+              x={32}
+              y={10}
+              textAnchor="middle"
+              fill="#a5f3fc"
+              fontFamily="ui-monospace, Consolas, monospace"
+              fontSize={8}
+              letterSpacing="0.08em"
+            >
+              COALESCE ON
+            </text>
+          </g>
+        )}
+
+        {/* Source Emitter Mascot */}
+        <NodeCharacter
+          x={layout.pos.get('source')!.x}
+          y={layout.pos.get('source')!.y}
+          scale={2.9}
+          kind="source"
+          label="Source"
+          baselineP95Ms={baselineP95Ms}
+          showBubbles={showBubbles}
+          reducedMotion={reducedMotion}
+          syntheticStress={sourceStress}
+          syntheticBubble={`${sample.rps.toFixed(0)} rps`}
+        />
+
+        {/* All Live Simulation Nodes */}
+        {sample.nodes.map((node) => {
+          const p = layout.pos.get(node.id);
+          if (!p) return null;
+          const nodeScale = node.kind === 'api' && apiNodes.length >= 4 ? 2.4 : 2.9;
+          return (
+            <NodeCharacter
+              key={node.id}
+              x={p.x}
+              y={p.y}
+              scale={nodeScale}
+              kind={node.kind}
+              label={node.label}
+              node={node}
+              baselineP95Ms={baselineP95Ms}
+              showBubbles={showBubbles}
+              reducedMotion={reducedMotion}
+              selected={selectedNodeId === node.id}
+              onSelect={(id) => onSelectNode(selectedNodeId === id ? null : id)}
+            />
+          );
+        })}
+      </svg>
+
+      {/* Node Inspector Popover */}
+      {selectedNode && selectedVisual && (
+        <aside className="inspector" aria-label={`${selectedNode.label} inspector`}>
+          <div className="panel-row">
+            <strong style={{ color: selectedVisual.ringColor, letterSpacing: '0.08em' }}>
+              {selectedNode.label.toUpperCase()} · {selectedVisual.tier.toUpperCase()}
+            </strong>
+            <button
+              className="sys-btn"
+              type="button"
+              style={{ height: 22, padding: '0 6px' }}
+              onClick={() => onSelectNode(null)}
+            >
+              ×
+            </button>
+          </div>
+          <dl className="tabular">
+            <dt>STATUS</dt><dd>{selectedNode.status.toUpperCase()}</dd>
+            <dt>WORKERS</dt><dd>{selectedNode.busy} / {selectedNode.workers}</dd>
+            <dt>QUEUE</dt><dd>{selectedNode.queueLength} / {selectedNode.queueCap}</dd>
+            <dt>P95</dt><dd>{selectedNode.p95Ms.toFixed(0)} ms</dd>
+            <dt>ERROR RATE</dt><dd>{(selectedNode.errorRate * 100).toFixed(1)}%</dd>
+            <dt>503 DROPS</dt><dd>{selectedNode.dropped503}</dd>
+            <dt>LATENCY ×</dt><dd>{selectedNode.latencyFactor.toFixed(1)}×</dd>
+            <dt>STRESS</dt><dd>{selectedVisual.stress.toFixed(2)}</dd>
+          </dl>
+          <div className="panel-row">
+            <button
+              type="button"
+              className="sys-btn danger"
+              style={{ flex: 1 }}
+              onClick={() => onSlowNode(selectedNode.id)}
+            >
+              SLOW 6×
+            </button>
+            <button
+              type="button"
+              className="sys-btn danger"
+              style={{ flex: 1 }}
+              onClick={() => onCrashNode(selectedNode.id)}
+            >
+              CRASH 8S
+            </button>
+          </div>
+        </aside>
+      )}
+    </div>
+  );
+}
+
+function BreakerGate({
+  x,
+  y,
+  state,
+  remainingS,
+}: {
+  x: number;
+  y: number;
+  state: 'CLOSED' | 'OPEN' | 'HALF_OPEN';
+  remainingS: number;
+}) {
+  const color = state === 'OPEN' ? '#ff2e4c' : state === 'HALF_OPEN' ? '#f59e0b' : '#6ee7a8';
+  return (
+    <g transform={`translate(${x - 14}, ${y - 22})`} pointerEvents="none">
+      <rect x={0} y={0} width={28} height={44} fill="#0c1124" stroke={color} strokeWidth={1.6} />
+      {state === 'OPEN' ? (
+        <>
+          <rect x={4} y={4} width={20} height={36} fill="rgba(255,46,76,0.22)" stroke={color} strokeWidth={1} />
+          <line x1={4} y1={4} x2={24} y2={40} stroke={color} strokeWidth={1.6} />
+          <text x={14} y={53} textAnchor="middle" fill={color} fontFamily="ui-monospace, Consolas, monospace" fontSize={8} fontWeight={700}>
+            TRIP {remainingS.toFixed(0)}s
+          </text>
+        </>
+      ) : state === 'HALF_OPEN' ? (
+        <>
+          <rect x={4} y={16} width={20} height={12} fill="rgba(245,158,11,0.25)" stroke={color} strokeWidth={1} />
+          <text x={14} y={53} textAnchor="middle" fill={color} fontFamily="ui-monospace, Consolas, monospace" fontSize={8}>
+            PROBE
+          </text>
+        </>
+      ) : (
+        <rect x={4} y={4} width={20} height={7} fill={color} />
+      )}
+    </g>
+  );
+}
