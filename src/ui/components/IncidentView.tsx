@@ -23,7 +23,6 @@ import {
 import { playSimEventSfx, playTierWarningSfx, playUiAckSfx, unlockSfx } from '../sfx';
 import { computeSystemTier, type StressTier } from '../stress';
 import { StageCanvas } from './StageCanvas';
-import { QuizMascotAgent } from './QuizMascotAgent';
 import { TelemetryDock } from './TelemetryDock';
 
 type IncidentPhase = 'briefing' | 'running' | 'decision' | 'resolving' | 'complete';
@@ -106,9 +105,15 @@ export interface IncidentViewProps {
   showBubbles: boolean;
   reducedMotion: boolean;
   seed: string;
+  onQuizChoiceChange?: (choiceKey: string) => void;
 }
 
-export function IncidentView({ showBubbles, reducedMotion, seed }: IncidentViewProps) {
+export function IncidentView({
+  showBubbles,
+  reducedMotion,
+  seed,
+  onQuizChoiceChange,
+}: IncidentViewProps) {
   const [scenarioIdx, setScenarioIdx] = useState(0);
   const scenario: ScenarioDefinition = SCENARIOS[scenarioIdx]!;
   const [phase, setPhase] = useState<IncidentPhase>('briefing');
@@ -124,6 +129,7 @@ export function IncidentView({ showBubbles, reducedMotion, seed }: IncidentViewP
   const firedEventsRef = useRef<Set<number>>(new Set());
   const triggerTimeRef = useRef<number | null>(null);
   const lastTierRef = useRef<StressTier>('nominal');
+  const choiceSeqRef = useRef(0);
 
   const [sample, setSample] = useState<MetricSample>(() => engineRef.current.getLatestSample());
   const [history, setHistory] = useState<readonly MetricSample[]>(() => engineRef.current.getHistory());
@@ -455,7 +461,11 @@ export function IncidentView({ showBubbles, reducedMotion, seed }: IncidentViewP
                           key={c.id}
                           type="button"
                           className={`choice-btn ${selectedImm.id === c.id ? 'selected' : ''}`}
-                          onClick={() => setSelectedImm(c)}
+                          onClick={() => {
+                            setSelectedImm(c);
+                            choiceSeqRef.current += 1;
+                            onQuizChoiceChange?.(`imm:${c.id}:${choiceSeqRef.current}`);
+                          }}
                         >
                           <span className="choice-radio" aria-hidden="true" />
                           <span className="choice-copy">
@@ -478,7 +488,11 @@ export function IncidentView({ showBubbles, reducedMotion, seed }: IncidentViewP
                           key={c.id}
                           type="button"
                           className={`choice-btn accent-ok ${selectedPerm.id === c.id ? 'selected' : ''}`}
-                          onClick={() => setSelectedPerm(c)}
+                          onClick={() => {
+                            setSelectedPerm(c);
+                            choiceSeqRef.current += 1;
+                            onQuizChoiceChange?.(`perm:${c.id}:${choiceSeqRef.current}`);
+                          }}
                         >
                           <span className="choice-radio" aria-hidden="true" />
                           <span className="choice-copy">
@@ -506,11 +520,6 @@ export function IncidentView({ showBubbles, reducedMotion, seed }: IncidentViewP
                 </button>
               </div>
             </div>
-            <QuizMascotAgent
-              selectedImmId={selectedImm.id}
-              selectedPermId={selectedPerm.id}
-              reducedMotion={reducedMotion}
-            />
           </div>
         )}
 

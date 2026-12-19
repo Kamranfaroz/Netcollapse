@@ -6,14 +6,27 @@ import {
   playMemeLoomSfx,
   playPixelSpeechBlip,
 } from '../sfx';
+import type { StressTier } from '../stress';
+import type { AppMode } from './TopBar';
 
-type AnimVariant = 'warp' | 'drop' | 'peek' | 'glitch';
+type AnimVariant =
+  | 'warp'
+  | 'drop'
+  | 'peek'
+  | 'glitch'
+  | 'portal-spin'
+  | 'hatch-pop'
+  | 'zip-corner'
+  | 'phase-cloak';
+
 type Gaze = 'quiz' | 'user' | 'squint' | 'wide' | 'meme-stare';
 type VoiceKind = 'auditor' | 'intern' | 'muffled';
 
 type ScenePhase =
   | 'auditor-enter'
   | 'auditor-idle'
+  | 'auditor-scan'
+  | 'auditor-farewell'
   | 'auditor-exit'
   | 'away'
   | 'intern-enter'
@@ -22,42 +35,84 @@ type ScenePhase =
   | 'drag-away'
   | 'auditor-return';
 
-const INTRO_LINES = [
-  'Oh. You again. Pick fast.',
-  'Checking your architecture IQ...',
-  'I see two bad guesses already.',
-  'Take your time. Production is burning.',
-  'Hm. Confident posture. Let us see.',
-  'Logging this decision for the post-mortem.',
-] as const;
+type SkitKind = 'meme-silence' | 'coffee-panic' | 'cable-snatch' | 'audit-scan';
+
+interface Pos {
+  x: number;
+  y: number;
+}
+
+const DOCK_W = 96;
+const DOCK_H = 104;
+const DRAG_THRESHOLD_PX = 5;
+
+const VARIANTS: readonly AnimVariant[] = [
+  'warp',
+  'drop',
+  'peek',
+  'glitch',
+  'portal-spin',
+  'hatch-pop',
+  'zip-corner',
+  'phase-cloak',
+];
+
+const SKITS: readonly SkitKind[] = [
+  'meme-silence',
+  'coffee-panic',
+  'cable-snatch',
+  'audit-scan',
+];
+
+const INTRO_LINES: Record<AppMode, readonly string[]> = {
+  sandbox: [
+    'Monitoring your chaos experiment.',
+    'Go ahead. Break prod again.',
+    'Try turning off the rate limiter. Dare you.',
+    'Everything looks calm. Suspicious.',
+    'Logging every click for SRE review.',
+  ],
+  custom: [
+    'Architect mode? Brave.',
+    'Do not put the database at the edge.',
+    'One API node. Bold single point of failure.',
+    'Drag responsibly. My lines are watching.',
+    'Ooh, custom wiring. Let us break it.',
+  ],
+  incident: [
+    'Oh. You again. Pick fast.',
+    'Checking your architecture IQ...',
+    'I see two bad guesses already.',
+    'Take your time. Production is burning.',
+    'Hm. Confident posture. Let us see.',
+    'Logging this decision for the post-mortem.',
+  ],
+  replay: [
+    'Forensics mode. Who broke it last time?',
+    'Ah, replaying yesterday’s mistake.',
+    'HAR files never lie. Engineers do.',
+    'Let us see how bad that spike really was.',
+  ],
+};
 
 const EXIT_LINES = [
-  'I cannot watch this. Leaving.',
-  'Stepping out to page SRE.',
+  'I cannot watch this. Stepping out.',
+  'Paging SRE. Do not touch anything.',
   'Need coffee before I grade that.',
-  'Do not touch anything while I am gone.',
-  'Saving this replay for laughs.',
+  'Saving this replay for the comedy reel.',
+  'Going offline to contemplate your timeout.',
   'Be right back. Probably.',
+  'Taking five. Keep the queue under 90%.',
 ] as const;
 
 const HOVER_LINES = [
-  'Stop hovering me. Read the choices.',
+  'Stop hovering me. Watch the graphs.',
   'My monocle detects hesitation.',
   'I am not a hint button.',
-  'Keep staring and the DB melts.',
-  'Do I look like documentation?',
+  'Tap me to pause my visits.',
   'Suspicious cursor movement.',
-] as const;
-
-const TAP_LINES = [
-  'Excuse me. Hands off the auditor.',
-  'Boop logged as SEV-4.',
-  'Clicking me will not add replicas.',
-  'No, I will not tell you which one.',
-  'Statistically, one of those hurts less.',
-  'Bold click. Questionable judgment.',
-  'That tickles my circuit breaker.',
-  'I judge. I do not rescue.',
+  'Drag me if I am in the way.',
+  'Do I look like documentation?',
 ] as const;
 
 const JUDGE_LINES = [
@@ -67,7 +122,7 @@ const JUDGE_LINES = [
   'The previous engineer tried that too.',
   'Huh. Bold move in production.',
   'My logs say "maybe." Very helpful.',
-  'Whoa. Did you even read the other column?',
+  'Whoa. Did you read the other column?',
   'Suspiciously fast click.',
   'Wait — you really want to ship that?',
   'I am writing that down. No comment.',
@@ -75,11 +130,43 @@ const JUDGE_LINES = [
   'Oh, sure, blame the traffic.',
 ] as const;
 
+const MELTDOWN_LINES = [
+  'Oh! Red lights! My favorite.',
+  'Have you tried turning off retries?',
+  'Everything is fine. Literally on fire.',
+  'Queue depth says goodbye.',
+  'I told you not to poke the DB.',
+] as const;
+
 const INTERN_LEAK_LINES = [
   'Psst! Pick the one with the—',
   'Hey! Quick tip, never do blind—',
   'I read the runbook! You should—',
   'Secret hint! The best fix is—',
+] as const;
+
+const INTERN_COFFEE_LINES = [
+  'Boss! The DB queue is at 99%!',
+  'Sir! Someone deployed on Friday!',
+  'Alert! Cache TTL just hit zero!',
+] as const;
+
+const INTERN_CABLE_LINES = [
+  'Psst, I found the cheat sheet—',
+  'Hey! I got the admin password—',
+  'Look! I fixed it with a fork—',
+] as const;
+
+const AUDITOR_LOOM_LINES = [
+  'Sounds like a user problem.',
+  'Nobody asked for your input.',
+  'We do not speak of runbooks.',
+] as const;
+
+const AUDITOR_CABLE_LINES = [
+  'Oops. Packet loss.',
+  'Unplugged that for compliance.',
+  'Redacting that hint immediately.',
 ] as const;
 
 const MUFFLED_LINES = [
@@ -92,10 +179,16 @@ const SOLO_RETURN_LINES = [
   'Anyway. Where were we?',
   'Nobody was here. Keep guessing.',
   'What intern? We do not have interns.',
-  'Ignore that noise. Choose wisely.',
+  'Ignore that noise. Carry on.',
+  'False alarm. Keep clicking.',
 ] as const;
 
-const VARIANTS: readonly AnimVariant[] = ['warp', 'drop', 'peek', 'glitch'];
+const SCAN_LINES = [
+  'Scanning posture... 14% confidence.',
+  'Diagnostic complete: needs more cache.',
+  'Visor check: user appears caffeinated.',
+  'Checking vibes... elevated latency.',
+] as const;
 
 function makeLcg(seed = 0x51a7f31) {
   let state = seed >>> 0;
@@ -105,184 +198,353 @@ function makeLcg(seed = 0x51a7f31) {
   };
 }
 
-function AuditorSprite({ gaze }: { gaze: Gaze }) {
+function defaultPos(): Pos {
+  if (typeof window === 'undefined') return { x: 1120, y: 560 };
+  return {
+    x: Math.max(16, window.innerWidth - 118),
+    y: Math.max(64, window.innerHeight - 134),
+  };
+}
+
+function clampToViewport(p: Pos): Pos {
+  if (typeof window === 'undefined') return p;
+  return {
+    x: Math.max(16, Math.min(window.innerWidth - DOCK_W - 12, p.x)),
+    y: Math.max(58, Math.min(window.innerHeight - DOCK_H - 12, p.y)),
+  };
+}
+
+function rectsOverlap(a: DOMRect, b: DOMRect, pad = 10): boolean {
+  return !(
+    a.right + pad < b.left ||
+    a.left - pad > b.right ||
+    a.bottom + pad < b.top ||
+    a.top - pad > b.bottom
+  );
+}
+
+/**
+ * If dropped on top of a modal, inspector, or topbar, slide smoothly to the
+ * nearest clear margin spot so the mascot never obstructs active controls.
+ */
+function nudgeOutOfObstacles(pt: Pos): Pos {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return pt;
+  const obstacles = Array.from(
+    document.querySelectorAll<HTMLElement>('.incident-card, .inspector, .topbar'),
+  ).map((el) => el.getBoundingClientRect());
+
+  const makeRect = (p: Pos): DOMRect =>
+    ({
+      left: p.x,
+      top: p.y,
+      right: p.x + DOCK_W,
+      bottom: p.y + DOCK_H,
+      width: DOCK_W,
+      height: DOCK_H,
+      x: p.x,
+      y: p.y,
+      toJSON: () => ({}),
+    }) as DOMRect;
+
+  if (!obstacles.some((ob) => rectsOverlap(makeRect(pt), ob))) {
+    return pt;
+  }
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const candidates: Pos[] = [
+    { x: vw - DOCK_W - 18, y: vh - DOCK_H - 18 },
+    { x: 18, y: vh - DOCK_H - 18 },
+    { x: vw - DOCK_W - 18, y: 66 },
+    { x: 18, y: 66 },
+    { x: vw - DOCK_W - 18, y: vh / 2 - DOCK_H / 2 },
+    { x: 18, y: vh / 2 - DOCK_H / 2 },
+  ].map(clampToViewport);
+
+  let best = defaultPos();
+  let bestDist = Infinity;
+  for (const cand of candidates) {
+    if (obstacles.some((ob) => rectsOverlap(makeRect(cand), ob))) continue;
+    const d = Math.hypot(cand.x - pt.x, cand.y - pt.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = cand;
+    }
+  }
+  return best;
+}
+
+function AuditorSprite({
+  gaze,
+  showScan,
+  showCable,
+}: {
+  gaze: Gaze;
+  showScan?: boolean;
+  showCable?: boolean;
+}) {
   const isMeme = gaze === 'meme-stare';
   const eyeOffsetX = gaze === 'quiz' ? -1 : 0;
 
   return (
-    <svg
-      className="quiz-sprite"
-      viewBox="0 0 24 26"
-      width={72}
-      height={78}
-      shapeRendering="crispEdges"
-      aria-hidden="true"
-    >
-      {/* Cat-eared pointed hood silhouette (subtle nod to the meme stare) */}
-      <rect x={3} y={1} width={3} height={3} fill="#090b0f" />
-      <rect x={4} y={2} width={2} height={2} fill="#464b68" />
-      <rect x={18} y={1} width={3} height={3} fill="#090b0f" />
-      <rect x={18} y={2} width={2} height={2} fill="#464b68" />
+    <div className="quiz-3d-layers" aria-hidden="true">
+      {/* Back cloak depth plane */}
+      <svg
+        className="quiz-sprite quiz-layer-back"
+        viewBox="0 0 24 26"
+        width={72}
+        height={78}
+        shapeRendering="crispEdges"
+      >
+        <rect x={3} y={2} width={3} height={3} fill="#0b0d14" />
+        <rect x={18} y={2} width={3} height={3} fill="#0b0d14" />
+        <rect x={3} y={5} width={18} height={15} fill="#0b0d14" />
+        <rect x={5} y={19} width={14} height={5} fill="#141824" />
+        <rect x={2} y={7} width={2} height={11} fill="#3d375e" />
+        <rect x={20} y={7} width={2} height={11} fill="#25293b" />
+      </svg>
 
-      {/* Outer dark outline */}
-      <rect x={4} y={4} width={16} height={15} fill="#090b0f" />
-      <rect x={2} y={7} width={20} height={11} fill="#090b0f" />
-      <rect x={5} y={18} width={14} height={5} fill="#090b0f" />
-      <rect x={3} y={21} width={4} height={3} fill="#090b0f" />
-      <rect x={10} y={22} width={4} height={3} fill="#090b0f" />
-      <rect x={17} y={21} width={4} height={3} fill="#090b0f" />
+      {/* Main crisp 16-bit body plane */}
+      <svg
+        className="quiz-sprite quiz-layer-mid"
+        viewBox="0 0 24 26"
+        width={72}
+        height={78}
+        shapeRendering="crispEdges"
+      >
+        {/* Pointed hood ears */}
+        <rect x={3} y={1} width={3} height={3} fill="#090b0f" />
+        <rect x={4} y={2} width={2} height={2} fill="#464b68" />
+        <rect x={18} y={1} width={3} height={3} fill="#090b0f" />
+        <rect x={18} y={2} width={2} height={2} fill="#464b68" />
 
-      {/* Graphite & muted violet cloak body */}
-      <rect x={5} y={5} width={14} height={12} fill="#2d3247" />
-      <rect x={3} y={8} width={18} height={9} fill="#2d3247" />
-      <rect x={5} y={5} width={14} height={2} fill="#464d6d" />
-      <rect x={6} y={17} width={12} height={5} fill="#202436" />
-      <rect x={4} y={20} width={3} height={3} fill="#202436" />
-      <rect x={10} y={20} width={4} height={4} fill="#202436" />
-      <rect x={17} y={20} width={3} height={3} fill="#202436" />
+        {/* Silhouette outline */}
+        <rect x={4} y={4} width={16} height={15} fill="#090b0f" />
+        <rect x={2} y={7} width={20} height={11} fill="#090b0f" />
+        <rect x={5} y={18} width={14} height={5} fill="#090b0f" />
+        <rect x={3} y={21} width={4} height={3} fill="#090b0f" />
+        <rect x={10} y={22} width={4} height={3} fill="#090b0f" />
+        <rect x={17} y={21} width={4} height={3} fill="#090b0f" />
 
-      {/* Inner cowl visor shadow */}
-      <rect x={5} y={8} width={14} height={7} fill="#11131d" />
+        {/* Cloak body with top specular ridge */}
+        <rect x={5} y={5} width={14} height={12} fill="#2d3247" />
+        <rect x={3} y={8} width={18} height={9} fill="#2d3247" />
+        <rect x={5} y={5} width={14} height={2} fill="#4d5478" />
+        <rect x={5} y={7} width={1} height={9} fill="#3f4666" />
+        <rect x={18} y={7} width={1} height={9} fill="#1b1f2e" />
+        <rect x={6} y={17} width={12} height={5} fill="#202436" />
+        <rect x={4} y={20} width={3} height={3} fill="#202436" />
+        <rect x={10} y={20} width={4} height={4} fill="#202436" />
+        <rect x={17} y={20} width={3} height={3} fill="#202436" />
 
-      {/* Subtle violet collar trim */}
-      <rect x={6} y={16} width={12} height={1} fill="#6b5fa8" />
-      <rect x={11} y={17} width={2} height={2} fill="#d49a3a" />
+        {/* Visor shadow */}
+        <rect x={5} y={8} width={14} height={7} fill="#0e1019" />
+        <rect x={6} y={16} width={12} height={1} fill="#6b5fa8" />
+        <rect x={11} y={17} width={2} height={2} fill="#d49a3a" />
 
-      {/* Eyes */}
-      {isMeme ? (
-        <>
-          <rect x={6} y={9} width={4} height={4} fill="#f0f2f8" />
-          <rect x={7} y={10} width={2} height={3} fill="#090b0f" />
-          <rect x={7} y={10} width={1} height={1} fill="#ffffff" />
-          <rect x={14} y={9} width={4} height={4} fill="#f0f2f8" />
-          <rect x={15} y={10} width={2} height={3} fill="#090b0f" />
-          <rect x={15} y={10} width={1} height={1} fill="#ffffff" />
-          {/* Tiny stoic cat nose/mouth line */}
-          <rect x={11} y={13} width={2} height={1} fill="#8e96a8" />
-        </>
-      ) : gaze === 'squint' ? (
-        <>
-          <rect x={6 + eyeOffsetX} y={11} width={4} height={1} fill="#e8b85f" />
-          <rect x={14 + eyeOffsetX} y={11} width={4} height={1} fill="#e8b85f" />
-          <rect x={6 + eyeOffsetX} y={10} width={3} height={1} fill="#a88038" />
-          <rect x={15 + eyeOffsetX} y={10} width={3} height={1} fill="#a88038" />
-        </>
-      ) : gaze === 'wide' ? (
-        <>
-          <rect x={6 + eyeOffsetX} y={9} width={4} height={4} fill="#f0f2f8" />
-          <rect x={8 + eyeOffsetX} y={10} width={1} height={2} fill="#090b0f" />
-          <rect x={14 + eyeOffsetX} y={9} width={4} height={4} fill="#f0f2f8" />
-          <rect x={16 + eyeOffsetX} y={10} width={1} height={2} fill="#090b0f" />
-        </>
-      ) : (
-        <>
-          <rect x={6 + eyeOffsetX} y={10} width={3} height={3} fill="#e8b85f" />
-          <rect x={6 + eyeOffsetX} y={10} width={1} height={1} fill="#fff4d6" />
-          <rect x={15 + eyeOffsetX} y={10} width={3} height={3} fill="#e8b85f" />
-          <rect x={15 + eyeOffsetX} y={10} width={1} height={1} fill="#fff4d6" />
-          {/* Monocle rim on right eye */}
-          <rect x={14 + eyeOffsetX} y={9} width={5} height={1} fill="#8fa6ec" />
-          <rect x={14 + eyeOffsetX} y={13} width={5} height={1} fill="#8fa6ec" />
-          <rect x={18 + eyeOffsetX} y={10} width={1} height={3} fill="#8fa6ec" />
-          <rect x={19 + eyeOffsetX} y={14} width={1} height={2} fill="#8fa6ec" />
-        </>
-      )}
-    </svg>
+        {/* Snipped spark prop for cable-snatch skit */}
+        {showCable && (
+          <g>
+            <rect x={0} y={14} width={4} height={2} fill="#8fa6ec" />
+            <rect x={1} y={13} width={2} height={1} fill="#e8b85f" />
+            <rect x={0} y={16} width={2} height={1} fill="#e04f5f" />
+          </g>
+        )}
+      </svg>
+
+      {/* Foreground depth plane: eyes, monocle, scan beam */}
+      <svg
+        className="quiz-sprite quiz-layer-front"
+        viewBox="0 0 24 26"
+        width={72}
+        height={78}
+        shapeRendering="crispEdges"
+      >
+        {isMeme ? (
+          <>
+            <rect x={6} y={9} width={4} height={4} fill="#f0f2f8" />
+            <rect x={7} y={10} width={2} height={3} fill="#090b0f" />
+            <rect x={7} y={10} width={1} height={1} fill="#ffffff" />
+            <rect x={14} y={9} width={4} height={4} fill="#f0f2f8" />
+            <rect x={15} y={10} width={2} height={3} fill="#090b0f" />
+            <rect x={15} y={10} width={1} height={1} fill="#ffffff" />
+            <rect x={11} y={13} width={2} height={1} fill="#8e96a8" />
+          </>
+        ) : gaze === 'squint' ? (
+          <>
+            <rect x={6 + eyeOffsetX} y={11} width={4} height={1} fill="#e8b85f" />
+            <rect x={14 + eyeOffsetX} y={11} width={4} height={1} fill="#e8b85f" />
+            <rect x={6 + eyeOffsetX} y={10} width={3} height={1} fill="#a88038" />
+            <rect x={15 + eyeOffsetX} y={10} width={3} height={1} fill="#a88038" />
+          </>
+        ) : gaze === 'wide' ? (
+          <>
+            <rect x={6 + eyeOffsetX} y={9} width={4} height={4} fill="#f0f2f8" />
+            <rect x={8 + eyeOffsetX} y={10} width={1} height={2} fill="#090b0f" />
+            <rect x={14 + eyeOffsetX} y={9} width={4} height={4} fill="#f0f2f8" />
+            <rect x={16 + eyeOffsetX} y={10} width={1} height={2} fill="#090b0f" />
+          </>
+        ) : (
+          <>
+            <rect x={6 + eyeOffsetX} y={10} width={3} height={3} fill="#e8b85f" />
+            <rect x={6 + eyeOffsetX} y={10} width={1} height={1} fill="#fff4d6" />
+            <rect x={15 + eyeOffsetX} y={10} width={3} height={3} fill="#e8b85f" />
+            <rect x={15 + eyeOffsetX} y={10} width={1} height={1} fill="#fff4d6" />
+            <rect x={14 + eyeOffsetX} y={9} width={5} height={1} fill="#8fa6ec" />
+            <rect x={14 + eyeOffsetX} y={13} width={5} height={1} fill="#8fa6ec" />
+            <rect x={18 + eyeOffsetX} y={10} width={1} height={3} fill="#8fa6ec" />
+            <rect x={19 + eyeOffsetX} y={14} width={1} height={2} fill="#8fa6ec" />
+          </>
+        )}
+
+        {showScan && (
+          <rect
+            className="quiz-scan-beam"
+            x={4}
+            y={8}
+            width={16}
+            height={1}
+            fill="#e8b85f"
+          />
+        )}
+      </svg>
+    </div>
   );
 }
 
 function InternSprite({ panicked, covered }: { panicked: boolean; covered: boolean }) {
   return (
-    <svg
-      className="quiz-sprite"
-      viewBox="0 0 22 22"
-      width={60}
-      height={60}
-      shapeRendering="crispEdges"
-      aria-hidden="true"
-    >
-      {/* Antenna */}
-      <rect x={10} y={1} width={2} height={3} fill="#090b0f" />
-      <rect x={10} y={1} width={2} height={2} fill="#4cc38a" />
+    <div className="quiz-3d-layers" aria-hidden="true">
+      {/* Back depth shadow */}
+      <svg
+        className="quiz-sprite quiz-layer-back"
+        viewBox="0 0 22 22"
+        width={60}
+        height={60}
+        shapeRendering="crispEdges"
+      >
+        <rect x={3} y={5} width={16} height={13} fill="#0b0d14" />
+        <rect x={2} y={8} width={18} height={7} fill="#1b4d42" />
+      </svg>
 
-      {/* Outer silhouette */}
-      <rect x={4} y={4} width={14} height={13} fill="#090b0f" />
-      <rect x={2} y={7} width={18} height={8} fill="#090b0f" />
-      <rect x={6} y={17} width={4} height={3} fill="#090b0f" />
-      <rect x={12} y={17} width={4} height={3} fill="#090b0f" />
+      {/* Main body */}
+      <svg
+        className="quiz-sprite quiz-layer-mid"
+        viewBox="0 0 22 22"
+        width={60}
+        height={60}
+        shapeRendering="crispEdges"
+      >
+        <rect x={10} y={1} width={2} height={3} fill="#090b0f" />
+        <rect x={10} y={1} width={2} height={2} fill="#4cc38a" />
+        <rect x={4} y={4} width={14} height={13} fill="#090b0f" />
+        <rect x={2} y={7} width={18} height={8} fill="#090b0f" />
+        <rect x={6} y={17} width={4} height={3} fill="#090b0f" />
+        <rect x={12} y={17} width={4} height={3} fill="#090b0f" />
+        <rect x={5} y={5} width={12} height={11} fill="#2e7d6c" />
+        <rect x={3} y={8} width={16} height={6} fill="#2e7d6c" />
+        <rect x={5} y={5} width={12} height={2} fill="#4cc38a" />
+        <rect x={7} y={17} width={2} height={2} fill="#235c50" />
+        <rect x={13} y={17} width={2} height={2} fill="#235c50" />
+        <rect x={5} y={7} width={12} height={7} fill="#0d131a" />
+      </svg>
 
-      {/* Mint-teal eager rookie body */}
-      <rect x={5} y={5} width={12} height={11} fill="#2e7d6c" />
-      <rect x={3} y={8} width={16} height={6} fill="#2e7d6c" />
-      <rect x={5} y={5} width={12} height={2} fill="#4cc38a" />
-      <rect x={7} y={17} width={2} height={2} fill="#235c50" />
-      <rect x={13} y={17} width={2} height={2} fill="#235c50" />
+      {/* Front eyes & muffled hand */}
+      <svg
+        className="quiz-sprite quiz-layer-front"
+        viewBox="0 0 22 22"
+        width={60}
+        height={60}
+        shapeRendering="crispEdges"
+      >
+        {panicked ? (
+          <>
+            <rect x={6} y={8} width={4} height={4} fill="#eef1fb" />
+            <rect x={7} y={9} width={1} height={2} fill="#090b0f" />
+            <rect x={12} y={8} width={4} height={4} fill="#eef1fb" />
+            <rect x={13} y={9} width={1} height={2} fill="#090b0f" />
+          </>
+        ) : (
+          <>
+            <rect x={7} y={9} width={2} height={2} fill="#a3f0c8" />
+            <rect x={13} y={9} width={2} height={2} fill="#a3f0c8" />
+            <rect x={9} y={12} width={4} height={1} fill="#4cc38a" />
+          </>
+        )}
 
-      {/* Face plate */}
-      <rect x={5} y={7} width={12} height={7} fill="#0d131a" />
-
-      {/* Eyes */}
-      {panicked ? (
-        <>
-          <rect x={6} y={8} width={4} height={4} fill="#eef1fb" />
-          <rect x={7} y={9} width={1} height={2} fill="#090b0f" />
-          <rect x={12} y={8} width={4} height={4} fill="#eef1fb" />
-          <rect x={13} y={9} width={1} height={2} fill="#090b0f" />
-        </>
-      ) : (
-        <>
-          <rect x={7} y={9} width={2} height={2} fill="#a3f0c8" />
-          <rect x={13} y={9} width={2} height={2} fill="#a3f0c8" />
-          {/* Eager little smile */}
-          <rect x={9} y={12} width={4} height={1} fill="#4cc38a" />
-        </>
-      )}
-
-      {/* Auditor's gloved hand clamped over Intern's mouth from behind! */}
-      {covered && (
-        <g>
-          <rect x={3} y={11} width={16} height={5} fill="#090b0f" />
-          <rect x={4} y={12} width={14} height={3} fill="#464d6d" />
-          <rect x={5} y={12} width={12} height={1} fill="#6e7699" />
-          {/* Finger lines */}
-          <rect x={8} y={13} width={1} height={2} fill="#202436" />
-          <rect x={11} y={13} width={1} height={2} fill="#202436" />
-          <rect x={14} y={13} width={1} height={2} fill="#202436" />
-        </g>
-      )}
-    </svg>
+        {covered && (
+          <g>
+            <rect x={3} y={11} width={16} height={5} fill="#090b0f" />
+            <rect x={4} y={12} width={14} height={3} fill="#464d6d" />
+            <rect x={5} y={12} width={12} height={1} fill="#6e7699" />
+            <rect x={8} y={13} width={1} height={2} fill="#202436" />
+            <rect x={11} y={13} width={1} height={2} fill="#202436" />
+            <rect x={14} y={13} width={1} height={2} fill="#202436" />
+          </g>
+        )}
+      </svg>
+    </div>
   );
 }
 
 export interface QuizMascotAgentProps {
-  selectedImmId: string;
-  selectedPermId: string;
+  mode: AppMode;
+  systemTier: StressTier;
+  quizChoiceKey?: string;
   reducedMotion: boolean;
 }
 
 export function QuizMascotAgent({
-  selectedImmId,
-  selectedPermId,
+  mode,
+  systemTier,
+  quizChoiceKey,
   reducedMotion,
 }: QuizMascotAgentProps) {
   const [scene, setScene] = useState<ScenePhase>('auditor-enter');
   const [variant, setVariant] = useState<AnimVariant>('warp');
+  const [activeSkit, setActiveSkit] = useState<SkitKind>('meme-silence');
   const [gaze, setGaze] = useState<Gaze>('user');
   const [speechFull, setSpeechFull] = useState<string>('');
   const [speechShown, setSpeechShown] = useState<string>('');
   const [speechVoice, setSpeechVoice] = useState<VoiceKind>('auditor');
+  const [paused, setPaused] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const [pos, setPos] = useState<Pos>(() => defaultPos());
+  const [hasMoved, setHasMoved] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   const rngRef = useRef(makeLcg(0x7c9b31));
   const variantIdxRef = useRef(0);
+  const skitIdxRef = useRef(0);
   const cycleCountRef = useRef(0);
   const mountChoiceRef = useRef(true);
-  const auditorWrapRef = useRef<HTMLButtonElement | null>(null);
-  const timersRef = useRef<number[]>([]);
-  const speechIntervalRef = useRef<number | null>(null);
+  const lastTierRef = useRef<StressTier>(systemTier);
+  const modeRef = useRef<AppMode>(mode);
+  modeRef.current = mode;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const hasMovedRef = useRef(hasMoved);
+  hasMovedRef.current = hasMoved;
   const sceneRef = useRef<ScenePhase>(scene);
   sceneRef.current = scene;
   const reducedRef = useRef(reducedMotion);
   reducedRef.current = reducedMotion;
+
+  const anchorRef = useRef<HTMLDivElement | null>(null);
+  const rigRef = useRef<HTMLDivElement | null>(null);
+  const auditorBtnRef = useRef<HTMLButtonElement | null>(null);
+  const timersRef = useRef<number[]>([]);
+  const speechIntervalRef = useRef<number | null>(null);
+  const hoverClearTimerRef = useRef<number | null>(null);
+  const suppressTapRef = useRef(false);
+  const dragRef = useRef<{
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    lastPos: Pos;
+    moved: boolean;
+  } | null>(null);
 
   const scheduleTimer = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -303,168 +565,384 @@ export function QuizMascotAgent({
     return list[idx] ?? list[0]!;
   }, []);
 
-  const say = useCallback(
-    (text: string, voice: VoiceKind = 'auditor') => {
-      if (speechIntervalRef.current !== null) {
-        window.clearInterval(speechIntervalRef.current);
-        speechIntervalRef.current = null;
-      }
-      setSpeechVoice(voice);
-      setSpeechFull(text);
+  const say = useCallback((text: string, voice: VoiceKind = 'auditor', transientMs?: number) => {
+    if (speechIntervalRef.current !== null) {
+      window.clearInterval(speechIntervalRef.current);
+      speechIntervalRef.current = null;
+    }
+    if (hoverClearTimerRef.current !== null) {
+      window.clearTimeout(hoverClearTimerRef.current);
+      hoverClearTimerRef.current = null;
+    }
 
-      if (reducedRef.current) {
-        setSpeechShown(text);
-        return;
-      }
+    setSpeechVoice(voice);
+    setSpeechFull(text);
 
+    if (reducedRef.current) {
+      setSpeechShown(text);
+    } else {
       setSpeechShown('');
-      let pos = 0;
-      let blipCount = 0;
+      let i = 0;
+      let blip = 0;
       speechIntervalRef.current = window.setInterval(() => {
-        pos += 1;
-        const ch = text[pos - 1] ?? '';
-        setSpeechShown(text.slice(0, pos));
-        if (ch !== ' ' && ch !== '' && blipCount % 2 === 0) {
+        i += 1;
+        const ch = text[i - 1] ?? '';
+        setSpeechShown(text.slice(0, i));
+        if (ch !== ' ' && ch !== '' && blip % 2 === 0) {
           playPixelSpeechBlip(voice, ch.charCodeAt(0));
         }
-        if (ch !== ' ') blipCount += 1;
-        if (pos >= text.length && speechIntervalRef.current !== null) {
+        if (ch !== ' ') blip += 1;
+        if (i >= text.length && speechIntervalRef.current !== null) {
           window.clearInterval(speechIntervalRef.current);
           speechIntervalRef.current = null;
         }
       }, 26);
+    }
+
+    if (transientMs !== undefined) {
+      hoverClearTimerRef.current = window.setTimeout(() => {
+        setSpeechFull((cur) => (cur === text ? '' : cur));
+        setSpeechShown((cur) => (cur === text ? '' : cur));
+      }, transientMs);
+    }
+  }, []);
+
+  const runSkit = useCallback(
+    (onDone: () => void) => {
+      const skit = SKITS[skitIdxRef.current % SKITS.length]!;
+      skitIdxRef.current += 1;
+      setActiveSkit(skit);
+
+      if (skit === 'audit-scan') {
+        setVariant('phase-cloak');
+        setScene('auditor-scan');
+        setGaze('squint');
+        playJudgeWarpSfx('in');
+        const scanLine = pick(SCAN_LINES);
+        say(scanLine, 'auditor');
+        scheduleTimer(() => {
+          setScene('auditor-idle');
+          setGaze('user');
+          onDone();
+        }, Math.max(2400, scanLine.length * 26 + 900));
+        return;
+      }
+
+      // Intern sneaks in → Auditor looms → mouth covered (or cable snipped) → drag off → solo return
+      const internLine =
+        skit === 'coffee-panic'
+          ? pick(INTERN_COFFEE_LINES)
+          : skit === 'cable-snatch'
+            ? pick(INTERN_CABLE_LINES)
+            : pick(INTERN_LEAK_LINES);
+
+      const loomLine =
+        skit === 'cable-snatch'
+          ? pick(AUDITOR_CABLE_LINES)
+          : skit === 'coffee-panic'
+            ? pick(AUDITOR_LOOM_LINES)
+            : '';
+
+      setScene('intern-enter');
+      setGaze('meme-stare');
+      playJudgeWarpSfx('in');
+      say(internLine, 'intern');
+
+      scheduleTimer(() => {
+        setScene('auditor-loom');
+        playMemeLoomSfx();
+        if (loomLine) say(loomLine, 'auditor');
+      }, 1750);
+
+      scheduleTimer(() => {
+        setScene('mouth-cover');
+        say(pick(MUFFLED_LINES), 'muffled');
+      }, 2850);
+
+      scheduleTimer(() => {
+        setScene('drag-away');
+        playJudgeWarpSfx('out');
+      }, 4200);
+
+      scheduleTimer(() => {
+        setScene('away');
+        setSpeechFull('');
+        setSpeechShown('');
+        scheduleTimer(onDone, 780);
+      }, 4700);
     },
-    [],
+    [pick, say, scheduleTimer],
   );
 
-  // Main autonomous choreography loop (Auditor visits + alternating Intern Meme Gag)
+  // Main autonomous choreography loop — honours `paused` cleanly.
   const startAuditorCycle = useCallback(
-    (returnFromMeme = false) => {
+    (returnFromSkit = false) => {
       clearScheduled();
       const nextVar = VARIANTS[variantIdxRef.current % VARIANTS.length]!;
       variantIdxRef.current += 1;
       setVariant(nextVar);
-      setScene(returnFromMeme ? 'auditor-return' : 'auditor-enter');
-      setGaze(returnFromMeme ? 'squint' : 'quiz');
+      setScene(returnFromSkit ? 'auditor-return' : 'auditor-enter');
+      setGaze(returnFromSkit ? 'squint' : 'quiz');
       playJudgeWarpSfx('in');
-      say(returnFromMeme ? pick(SOLO_RETURN_LINES) : pick(INTRO_LINES), 'auditor');
+      const introText = returnFromSkit
+        ? pick(SOLO_RETURN_LINES)
+        : pick(INTRO_LINES[modeRef.current]);
+      say(introText, 'auditor', 3600);
 
       scheduleTimer(() => {
         setScene('auditor-idle');
         setGaze('user');
       }, 420);
 
-      const dwellMs = 10500 + Math.floor(rngRef.current() * 2600);
+      if (pausedRef.current) return;
+
+      const dwellMs = 11000 + Math.floor(rngRef.current() * 2800);
       scheduleTimer(() => {
-        setScene('auditor-exit');
+        if (pausedRef.current) return;
+        // Explicit readable farewell phase BEFORE exiting!
+        const byeText = pick(EXIT_LINES);
+        setScene('auditor-farewell');
         setGaze('squint');
-        say(pick(EXIT_LINES), 'auditor');
-        playJudgeWarpSfx('out');
+        say(byeText, 'auditor');
+        const readMs = Math.max(2400, byeText.length * 26 + 1400);
 
         scheduleTimer(() => {
-          setScene('away');
-          setSpeechFull('');
-          setSpeechShown('');
+          if (pausedRef.current) {
+            setScene('auditor-idle');
+            setGaze('user');
+            return;
+          }
+          setScene('auditor-exit');
+          playJudgeWarpSfx('out');
 
           scheduleTimer(() => {
-            cycleCountRef.current += 1;
-            const runMeme = cycleCountRef.current % 2 === 1;
-            if (!runMeme) {
-              startAuditorCycle(false);
-              return;
-            }
-
-            // 5-stage meme gag: Intern sneaks in → Auditor looms → mouth covered → dragged off → solo return
-            setScene('intern-enter');
-            setGaze('meme-stare');
-            playJudgeWarpSfx('in');
-            say(pick(INTERN_LEAK_LINES), 'intern');
+            setScene('away');
+            setSpeechFull('');
+            setSpeechShown('');
 
             scheduleTimer(() => {
-              setScene('auditor-loom');
-              playMemeLoomSfx();
-            }, 1700);
-
-            scheduleTimer(() => {
-              setScene('mouth-cover');
-              say(pick(MUFFLED_LINES), 'muffled');
-            }, 2550);
-
-            scheduleTimer(() => {
-              setScene('drag-away');
-              playJudgeWarpSfx('out');
-            }, 3800);
-
-            scheduleTimer(() => {
-              setScene('away');
-              setSpeechFull('');
-              setSpeechShown('');
-              scheduleTimer(() => startAuditorCycle(true), 780);
-            }, 4300);
-          }, 2200);
-        }, 720);
+              if (pausedRef.current) {
+                startAuditorCycle(false);
+                return;
+              }
+              cycleCountRef.current += 1;
+              if (cycleCountRef.current % 2 === 1) {
+                runSkit(() => startAuditorCycle(true));
+              } else {
+                startAuditorCycle(false);
+              }
+            }, 2200);
+          }, 380);
+        }, readMs);
       }, dwellMs);
     },
-    [clearScheduled, pick, say, scheduleTimer],
+    [clearScheduled, pick, runSkit, say, scheduleTimer],
   );
 
+  // Start initial cycle on mount
   useEffect(() => {
     startAuditorCycle(false);
     return () => {
       clearScheduled();
-      if (speechIntervalRef.current !== null) {
-        window.clearInterval(speechIntervalRef.current);
-      }
+      if (speechIntervalRef.current !== null) window.clearInterval(speechIntervalRef.current);
+      if (hoverClearTimerRef.current !== null) window.clearTimeout(hoverClearTimerRef.current);
     };
   }, [startAuditorCycle, clearScheduled]);
 
-  // Judge whatever choice the player clicks (randomly confusing praise or doubt)
+  // React to pause toggle cleanly
+  useEffect(() => {
+    if (paused) {
+      clearScheduled();
+      if (sceneRef.current === 'away' || sceneRef.current === 'auditor-exit' || sceneRef.current === 'drag-away') {
+        setScene('auditor-idle');
+        setGaze('user');
+      } else if (sceneRef.current === 'auditor-farewell') {
+        setScene('auditor-idle');
+        setGaze('user');
+      }
+    } else if (sceneRef.current === 'auditor-idle') {
+      // Resume autonomous cycling after a short idle beat
+      scheduleTimer(() => {
+        if (!pausedRef.current) {
+          const byeText = pick(EXIT_LINES);
+          setScene('auditor-farewell');
+          setGaze('squint');
+          say(byeText, 'auditor');
+          const readMs = Math.max(2400, byeText.length * 26 + 1400);
+          scheduleTimer(() => {
+            if (pausedRef.current) return;
+            setScene('auditor-exit');
+            playJudgeWarpSfx('out');
+            scheduleTimer(() => {
+              setScene('away');
+              setSpeechFull('');
+              setSpeechShown('');
+              scheduleTimer(() => startAuditorCycle(false), 2000);
+            }, 380);
+          }, readMs);
+        }
+      }, 9500);
+    }
+  }, [paused, clearScheduled, pick, say, scheduleTimer, startAuditorCycle]);
+
+  // React to live mode switches
+  useEffect(() => {
+    if (sceneRef.current === 'auditor-idle') {
+      say(pick(INTRO_LINES[mode]), 'auditor', 3000);
+    }
+  }, [mode, pick, say]);
+
+  // React to quiz choice clicks
   useEffect(() => {
     if (mountChoiceRef.current) {
       mountChoiceRef.current = false;
       return;
     }
+    if (!quizChoiceKey) return;
     const cur = sceneRef.current;
     if (cur !== 'auditor-idle' && cur !== 'auditor-enter' && cur !== 'auditor-return') return;
     setGaze('quiz');
-    say(pick(JUDGE_LINES), 'auditor');
-    const lookTimer = window.setTimeout(() => {
+    say(pick(JUDGE_LINES), 'auditor', 3200);
+    const t = window.setTimeout(() => {
       setGaze(rngRef.current() > 0.5 ? 'squint' : 'user');
     }, 360);
-    return () => window.clearTimeout(lookTimer);
-  }, [selectedImmId, selectedPermId, pick, say]);
+    return () => window.clearTimeout(t);
+  }, [quizChoiceKey, pick, say]);
+
+  // React when simulation enters critical/broken meltdown
+  useEffect(() => {
+    const prev = lastTierRef.current;
+    lastTierRef.current = systemTier;
+    if (prev !== systemTier && (systemTier === 'critical' || systemTier === 'broken')) {
+      if (sceneRef.current === 'auditor-idle') {
+        setGaze('wide');
+        say(pick(MELTDOWN_LINES), 'auditor', 3200);
+      }
+    }
+  }, [systemTier, pick, say]);
+
+  // Subtle 3D perspective tilt tracking cursor (direct DOM write — ZERO 60Hz React state)
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (reducedRef.current || !rigRef.current || !anchorRef.current) return;
+      const rect = anchorRef.current.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = Math.max(-1, Math.min(1, (e.clientX - cx) / 280));
+      const dy = Math.max(-1, Math.min(1, (e.clientY - cy) / 280));
+      const rotY = (dx * 13).toFixed(2);
+      const rotX = (-dy * 11).toFixed(2);
+      rigRef.current.style.transform = `perspective(420px) rotateX(${rotX}deg) rotateY(${rotY}deg)`;
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => window.removeEventListener('pointermove', onMove);
+  }, []);
+
+  // Keep default corner synced on window resize
+  useEffect(() => {
+    const onResize = () => {
+      setPos((prev) => (hasMovedRef.current ? clampToViewport(prev) : defaultPos()));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Close pause/play pill when clicking outside
+  useEffect(() => {
+    if (!controlsOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (target?.closest('.quiz-ctrl-pill') || target?.closest('.quiz-auditor')) return;
+      setControlsOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown);
+    return () => window.removeEventListener('pointerdown', onDown);
+  }, [controlsOpen]);
+
+  // Drag-to-move with obstacle auto-nudge so mascot never blocks anything
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const dx = e.clientX - d.startX;
+      const dy = e.clientY - d.startY;
+      if (!d.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      if (!d.moved) {
+        d.moved = true;
+        suppressTapRef.current = true;
+        setIsDragging(true);
+        setControlsOpen(false);
+      }
+      const next = clampToViewport({ x: d.originX + dx, y: d.originY + dy });
+      d.lastPos = next;
+      setPos(next);
+      setHasMoved(true);
+    };
+
+    const onUp = () => {
+      const d = dragRef.current;
+      if (!d) return;
+      dragRef.current = null;
+      if (!d.moved) return;
+      setIsDragging(false);
+      const safePos = nudgeOutOfObstacles(d.lastPos);
+      setPos(safePos);
+      window.setTimeout(() => {
+        suppressTapRef.current = false;
+      }, 0);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, []);
+
+  const handleActorPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    suppressTapRef.current = false;
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: pos.x,
+      originY: pos.y,
+      lastPos: pos,
+      moved: false,
+    };
+  };
 
   const handleHover = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (e.pointerType !== 'mouse') return;
+    if (e.pointerType !== 'mouse' || isDragging) return;
     const cur = sceneRef.current;
     if (cur !== 'auditor-idle' && cur !== 'auditor-return') return;
     playJudgeHoverSfx();
     setGaze('squint');
-    say(pick(HOVER_LINES), 'auditor');
+    say(pick(HOVER_LINES), 'auditor', 2600);
   };
 
   const handleLeave = () => {
-    const cur = sceneRef.current;
-    if (cur === 'auditor-idle' || cur === 'auditor-return') {
+    if (sceneRef.current === 'auditor-idle' || sceneRef.current === 'auditor-return') {
       setGaze('user');
     }
   };
 
+  // Tap toggles Pause/Play control pill (does NOT speak text on tap)
   const handleTap = () => {
-    const cur = sceneRef.current;
-    if (cur !== 'auditor-idle' && cur !== 'auditor-return') return;
+    if (suppressTapRef.current) return;
     playJudgeTapSfx();
-    setGaze(rngRef.current() > 0.5 ? 'wide' : 'squint');
-    say(pick(TAP_LINES), 'auditor');
-    if (!reducedRef.current && auditorWrapRef.current) {
-      auditorWrapRef.current.animate(
+    setControlsOpen((o) => !o);
+    if (!reducedRef.current && auditorBtnRef.current) {
+      auditorBtnRef.current.animate(
         [
-          { transform: 'translateY(0) rotate(0deg) scale(1)' },
+          { transform: 'translateY(0) scale(1)' },
           { transform: 'translateY(-4px) rotate(-5deg) scale(1.06)' },
-          { transform: 'translateY(1px) rotate(3deg) scale(0.98)' },
-          { transform: 'translateY(0) rotate(0deg) scale(1)' },
+          { transform: 'translateY(0) scale(1)' },
         ],
-        { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+        { duration: 240, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
       );
     }
   };
@@ -472,6 +950,8 @@ export function QuizMascotAgent({
   const showAuditorSolo =
     scene === 'auditor-enter' ||
     scene === 'auditor-idle' ||
+    scene === 'auditor-scan' ||
+    scene === 'auditor-farewell' ||
     scene === 'auditor-exit' ||
     scene === 'auditor-return';
 
@@ -482,49 +962,107 @@ export function QuizMascotAgent({
     scene === 'drag-away';
 
   const showSpeech = speechFull.length > 0 && scene !== 'away' && scene !== 'drag-away';
-
-  const auditorName =
+  const whoLabel =
     speechVoice === 'intern' || speechVoice === 'muffled' ? 'INTERN' : 'AUDITOR';
+
+  // Smart speech bubble orientation so it stays inside the viewport
+  const onLeftSide = typeof window !== 'undefined' && pos.x < window.innerWidth * 0.35;
+  const nearTop = pos.y < 140;
 
   return (
     <div className="quiz-agent-dock" aria-live="polite">
-      {showSpeech && (
-        <div className={`quiz-speech voice-${speechVoice}`}>
-          <span className="quiz-speech-who">{auditorName}</span>
-          <span className="quiz-speech-text">{speechShown}</span>
-        </div>
-      )}
-
-      <div className="quiz-stage">
-        {showAuditorSolo && (
-          <button
-            ref={auditorWrapRef}
-            type="button"
-            className={`quiz-actor quiz-auditor variant-${variant} state-${scene}`}
-            onPointerEnter={handleHover}
-            onPointerLeave={handleLeave}
-            onClick={handleTap}
-            aria-label="Quiz Auditor mascot"
+      <div
+        ref={anchorRef}
+        className={`quiz-agent-anchor ${isDragging ? 'is-dragging' : ''}`}
+        style={{ transform: `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0)` }}
+      >
+        {showSpeech && (
+          <div
+            className={`quiz-speech voice-${speechVoice} ${onLeftSide ? 'align-left' : 'align-right'} ${nearTop ? 'pos-below' : 'pos-above'}`}
           >
-            <AuditorSprite gaze={gaze} />
-          </button>
-        )}
-
-        {showMemeScene && (
-          <div className={`quiz-meme-pair state-${scene}`}>
-            {(scene === 'auditor-loom' || scene === 'mouth-cover' || scene === 'drag-away') && (
-              <div className={`quiz-meme-auditor state-${scene}`} aria-hidden="true">
-                <AuditorSprite gaze="meme-stare" />
-              </div>
-            )}
-            <div className={`quiz-meme-intern state-${scene}`} aria-hidden="true">
-              <InternSprite
-                panicked={scene === 'mouth-cover' || scene === 'drag-away'}
-                covered={scene === 'mouth-cover' || scene === 'drag-away'}
-              />
-            </div>
+            <span className="quiz-speech-who">{whoLabel}</span>
+            <span className="quiz-speech-text">{speechShown}</span>
           </div>
         )}
+
+        {controlsOpen && (
+          <div
+            className={`quiz-ctrl-pill ${onLeftSide ? 'align-left' : 'align-right'}`}
+            role="toolbar"
+            aria-label="Auditor controls"
+          >
+            <button
+              type="button"
+              className={`sys-btn ${paused ? 'ok-active' : 'active'}`}
+              style={{ height: 24, padding: '0 8px', fontSize: 10 }}
+              onClick={() => setPaused((p) => !p)}
+            >
+              {paused ? '▶ Play' : '❚❚ Pause'}
+            </button>
+            {hasMoved && (
+              <button
+                type="button"
+                className="sys-btn"
+                style={{ height: 24, padding: '0 7px', fontSize: 10 }}
+                title="Reset mascot to corner"
+                onClick={() => {
+                  setPos(defaultPos());
+                  setHasMoved(false);
+                }}
+              >
+                ↻
+              </button>
+            )}
+          </div>
+        )}
+
+        <div ref={rigRef} className="quiz-3d-rig">
+          <div className="quiz-stage">
+            <div className={`quiz-ground-shadow ${scene === 'away' ? 'is-hidden' : ''}`} />
+            {showAuditorSolo && (
+              <button
+                ref={auditorBtnRef}
+                type="button"
+                className={`quiz-actor quiz-auditor variant-${variant} state-${scene} ${paused ? 'is-paused' : ''}`}
+                onPointerDown={handleActorPointerDown}
+                onPointerEnter={handleHover}
+                onPointerLeave={handleLeave}
+                onClick={handleTap}
+                aria-label="Auditor mascot — hover for remarks, tap for pause controls, drag to move"
+              >
+                <AuditorSprite
+                  gaze={gaze}
+                  showScan={scene === 'auditor-scan'}
+                />
+              </button>
+            )}
+
+            {showMemeScene && (
+              <div className={`quiz-meme-pair state-${scene}`}>
+                {(scene === 'auditor-loom' || scene === 'mouth-cover' || scene === 'drag-away') && (
+                  <div className={`quiz-meme-auditor state-${scene}`} aria-hidden="true">
+                    <AuditorSprite
+                      gaze="meme-stare"
+                      showCable={activeSkit === 'cable-snatch'}
+                    />
+                  </div>
+                )}
+                <div className={`quiz-meme-intern state-${scene}`} aria-hidden="true">
+                  <InternSprite
+                    panicked={scene === 'mouth-cover' || scene === 'drag-away'}
+                    covered={scene === 'mouth-cover' || scene === 'drag-away'}
+                  />
+                </div>
+              </div>
+            )}
+
+            {paused && (
+              <span className="quiz-paused-badge" aria-hidden="true">
+                PAUSED
+              </span>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

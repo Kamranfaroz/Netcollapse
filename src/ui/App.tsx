@@ -25,8 +25,10 @@ import {
 } from './sfx';
 import { computeSystemTier, type StressTier } from './stress';
 import { ChaosPanel } from './components/ChaosPanel';
+import { CustomCursor } from './components/CustomCursor';
 import { DefencePanel } from './components/DefencePanel';
 import { IncidentView } from './components/IncidentView';
+import { QuizMascotAgent } from './components/QuizMascotAgent';
 import { ReplayPanel } from './components/ReplayPanel';
 import { StageCanvas } from './components/StageCanvas';
 import { TelemetryDock } from './components/TelemetryDock';
@@ -81,6 +83,7 @@ export function App() {
   );
   const [sfxOn, setSfxOn] = useState<boolean>(true);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [quizChoiceKey, setQuizChoiceKey] = useState<string>('');
 
   const engineRef = useRef<SimulationEngine>(new SimulationEngine(buildPreset('ecommerce-checkout', 'winter-2026')));
   const pendingPacketsRef = useRef<VisualPacketEvent[]>([]);
@@ -362,6 +365,7 @@ export function App() {
 
   const isLiveMode = mode === 'sandbox' || mode === 'custom';
   const activeStagePresetId = mode === 'custom' ? 'custom-architect' : preset;
+  const systemTier = computeSystemTier(snapshot.latest.nodes, baselineP95Ms);
 
   return (
     <div
@@ -507,7 +511,12 @@ export function App() {
             />
           </>
         ) : mode === 'incident' ? (
-          <IncidentView showBubbles={showBubbles} reducedMotion={reducedMotion} seed={seed} />
+          <IncidentView
+            showBubbles={showBubbles}
+            reducedMotion={reducedMotion}
+            seed={seed}
+            onQuizChoiceChange={setQuizChoiceKey}
+          />
         ) : (
           <ReplayPanel showBubbles={showBubbles} reducedMotion={reducedMotion} />
         )}
@@ -516,6 +525,14 @@ export function App() {
       {isLiveMode && (
         <TelemetryDock history={snapshot.history} latest={snapshot.latest} events={snapshot.events} />
       )}
+
+      <QuizMascotAgent
+        mode={mode}
+        systemTier={systemTier}
+        quizChoiceKey={quizChoiceKey}
+        reducedMotion={reducedMotion}
+      />
+      <CustomCursor reducedMotion={reducedMotion} />
     </div>
   );
 }

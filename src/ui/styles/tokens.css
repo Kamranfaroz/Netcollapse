@@ -2646,39 +2646,65 @@ body.reduced-motion * {
 }
 
 /* =========================================================================
-   Floating Quiz Judge & Meme Sidekick Mascots
+   Global 3D-Layered Judge & Meme Sidekick Mascots
    ========================================================================= */
 .quiz-agent-dock {
-  position: absolute;
-  right: 20px;
-  bottom: 16px;
-  width: 210px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  z-index: 35;
+  position: fixed;
+  inset: 0;
+  z-index: 45;
   pointer-events: none;
 }
 
+.quiz-agent-anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 96px;
+  height: 104px;
+  pointer-events: none;
+  transition: transform 240ms var(--ease-spring);
+}
+
+.quiz-agent-anchor.is-dragging {
+  transition: none;
+}
+
 .quiz-speech {
-  position: relative;
-  max-width: 220px;
-  background: var(--bg-2);
+  position: absolute;
+  width: 224px;
+  background: rgba(19, 22, 30, 0.96);
   border: 1px solid var(--line-2);
   border-top: 2px solid #8fa6ec;
   padding: 7px 9px;
   font-family: var(--mono);
   font-size: 10.5px;
-  line-height: 1.4;
+  line-height: 1.42;
   color: var(--tx);
   display: flex;
   flex-direction: column;
   gap: 2px;
-  transform-origin: bottom right;
+  pointer-events: none;
   opacity: 1;
   transform: translateY(0) scale(1);
   transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+.quiz-speech.align-right {
+  right: 0;
+  transform-origin: bottom right;
+}
+
+.quiz-speech.align-left {
+  left: 0;
+  transform-origin: bottom left;
+}
+
+.quiz-speech.pos-above {
+  bottom: calc(100% + 10px);
+}
+
+.quiz-speech.pos-below {
+  top: calc(100% + 10px);
 }
 
 @starting-style {
@@ -2716,19 +2742,114 @@ body.reduced-motion * {
   word-wrap: break-word;
 }
 
+.quiz-ctrl-pill {
+  position: absolute;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  pointer-events: auto;
+  z-index: 5;
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+
+.quiz-ctrl-pill.align-right {
+  right: calc(100% + 8px);
+  transform-origin: right center;
+}
+
+.quiz-ctrl-pill.align-left {
+  left: calc(100% + 8px);
+  transform-origin: left center;
+}
+
+@starting-style {
+  .quiz-ctrl-pill {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+.quiz-3d-rig {
+  width: 96px;
+  height: 104px;
+  transform-style: preserve-3d;
+  transition: transform 90ms linear;
+  will-change: transform;
+}
+
 .quiz-stage {
   position: relative;
   width: 96px;
-  height: 98px;
+  height: 104px;
   display: flex;
   align-items: flex-end;
-  justify-content: flex-end;
+  justify-content: center;
+  transform-style: preserve-3d;
+}
+
+.quiz-ground-shadow {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 58px;
+  height: 10px;
+  margin-left: -29px;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.58) 0%, transparent 72%);
+  transform: translateZ(-12px);
+  transition: opacity 200ms var(--ease-out);
+  pointer-events: none;
+}
+
+.quiz-ground-shadow.is-hidden {
+  opacity: 0;
+}
+
+.quiz-3d-layers {
+  position: relative;
+  width: 72px;
+  height: 78px;
+  transform-style: preserve-3d;
+}
+
+.quiz-meme-intern .quiz-3d-layers {
+  width: 60px;
+  height: 60px;
 }
 
 .quiz-sprite {
+  position: absolute;
+  inset: 0;
   display: block;
   image-rendering: pixelated;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
+}
+
+.quiz-layer-back {
+  transform: translateZ(-7px);
+  opacity: 0.9;
+}
+
+.quiz-layer-mid {
+  transform: translateZ(0);
+  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.5));
+}
+
+.quiz-layer-front {
+  transform: translateZ(7px);
+}
+
+.quiz-scan-beam {
+  animation: quizScanSweep 1.1s ease-in-out infinite;
+}
+
+@keyframes quizScanSweep {
+  0%, 100% { transform: translateY(0); opacity: 0.9; }
+  50% { transform: translateY(6px); opacity: 0.5; }
 }
 
 .quiz-actor {
@@ -2736,10 +2857,15 @@ body.reduced-motion * {
   background: transparent;
   border: 0;
   padding: 0;
-  margin: 0;
-  cursor: pointer;
+  margin: 0 0 8px;
+  cursor: grab;
   pointer-events: auto;
+  transform-style: preserve-3d;
   transform-origin: bottom center;
+}
+
+.quiz-agent-anchor.is-dragging .quiz-actor {
+  cursor: grabbing;
 }
 
 .quiz-actor:focus-visible {
@@ -2747,62 +2873,81 @@ body.reduced-motion * {
   filter: drop-shadow(0 0 6px var(--ac-2));
 }
 
-.quiz-auditor.state-auditor-idle {
+.quiz-paused-badge {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  background: var(--bg-2);
+  border: 1px solid var(--warn);
+  color: #e8b85f;
+  pointer-events: none;
+}
+
+.quiz-auditor.state-auditor-idle:not(.is-paused),
+.quiz-auditor.state-auditor-farewell:not(.is-paused),
+.quiz-auditor.state-auditor-scan:not(.is-paused) {
   animation: quizFloat 2.8s ease-in-out infinite;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .quiz-auditor:hover .quiz-sprite {
-    transform: translateX(-3px) rotate(-4deg) scale(1.04);
+  .quiz-auditor:hover .quiz-3d-layers {
+    transform: translateY(-2px) scale(1.04);
     transition: transform 160ms var(--ease-out);
   }
 }
 
-/* 4 Unique Entrance/Exit Variants */
+/* 8 Unique Entrance / Exit Variants */
 .quiz-auditor.variant-warp.state-auditor-enter,
-.quiz-auditor.variant-warp.state-auditor-return {
-  animation: quizWarpIn 360ms var(--ease-out) both;
-}
-.quiz-auditor.variant-warp.state-auditor-exit {
-  animation: quizWarpOut 300ms var(--ease-in-out) both;
-}
+.quiz-auditor.variant-warp.state-auditor-return { animation: quizWarpIn 360ms var(--ease-out) both; }
+.quiz-auditor.variant-warp.state-auditor-exit { animation: quizWarpOut 360ms var(--ease-in-out) both; }
 
 .quiz-auditor.variant-drop.state-auditor-enter,
-.quiz-auditor.variant-drop.state-auditor-return {
-  animation: quizDropIn 400ms var(--ease-spring) both;
-}
-.quiz-auditor.variant-drop.state-auditor-exit {
-  animation: quizDropOut 300ms var(--ease-in-out) both;
-}
+.quiz-auditor.variant-drop.state-auditor-return { animation: quizDropIn 420ms var(--ease-spring) both; }
+.quiz-auditor.variant-drop.state-auditor-exit { animation: quizDropOut 340ms var(--ease-in-out) both; }
 
 .quiz-auditor.variant-peek.state-auditor-enter,
-.quiz-auditor.variant-peek.state-auditor-return {
-  animation: quizPeekIn 380ms var(--ease-out) both;
-}
-.quiz-auditor.variant-peek.state-auditor-exit {
-  animation: quizPeekOut 320ms var(--ease-in-out) both;
-}
+.quiz-auditor.variant-peek.state-auditor-return { animation: quizPeekIn 380ms var(--ease-out) both; }
+.quiz-auditor.variant-peek.state-auditor-exit { animation: quizPeekOut 360ms var(--ease-in-out) both; }
 
 .quiz-auditor.variant-glitch.state-auditor-enter,
-.quiz-auditor.variant-glitch.state-auditor-return {
-  animation: quizGlitchIn 340ms steps(5) both;
-}
-.quiz-auditor.variant-glitch.state-auditor-exit {
-  animation: quizGlitchOut 300ms steps(5) both;
-}
+.quiz-auditor.variant-glitch.state-auditor-return { animation: quizGlitchIn 360ms steps(5) both; }
+.quiz-auditor.variant-glitch.state-auditor-exit { animation: quizGlitchOut 340ms steps(5) both; }
 
-/* 5-Stage Meme Gag Choreography */
+.quiz-auditor.variant-portal-spin.state-auditor-enter,
+.quiz-auditor.variant-portal-spin.state-auditor-return { animation: quizPortalIn 420ms var(--ease-out) both; }
+.quiz-auditor.variant-portal-spin.state-auditor-exit { animation: quizPortalOut 360ms var(--ease-in-out) both; }
+
+.quiz-auditor.variant-hatch-pop.state-auditor-enter,
+.quiz-auditor.variant-hatch-pop.state-auditor-return { animation: quizHatchIn 400ms var(--ease-spring) both; }
+.quiz-auditor.variant-hatch-pop.state-auditor-exit { animation: quizHatchOut 340ms var(--ease-in-out) both; }
+
+.quiz-auditor.variant-zip-corner.state-auditor-enter,
+.quiz-auditor.variant-zip-corner.state-auditor-return { animation: quizZipIn 360ms var(--ease-out) both; }
+.quiz-auditor.variant-zip-corner.state-auditor-exit { animation: quizZipOut 340ms var(--ease-in-out) both; }
+
+.quiz-auditor.variant-phase-cloak.state-auditor-enter,
+.quiz-auditor.variant-phase-cloak.state-auditor-return { animation: quizPhaseIn 420ms var(--ease-out) both; }
+.quiz-auditor.variant-phase-cloak.state-auditor-exit { animation: quizPhaseOut 360ms var(--ease-in-out) both; }
+
+/* 4-Skit Meme Pair Choreography */
 .quiz-meme-pair {
   position: relative;
   width: 96px;
-  height: 98px;
+  height: 104px;
+  transform-style: preserve-3d;
 }
 
 .quiz-meme-intern {
   position: absolute;
-  right: 8px;
-  bottom: 0;
+  right: 18px;
+  bottom: 8px;
   z-index: 2;
+  transform-style: preserve-3d;
 }
 
 .quiz-meme-intern.state-intern-enter {
@@ -2816,9 +2961,10 @@ body.reduced-motion * {
 
 .quiz-meme-auditor {
   position: absolute;
-  right: 0;
-  bottom: 24px;
+  right: 10px;
+  bottom: 30px;
   z-index: 1;
+  transform-style: preserve-3d;
   animation: quizLoomIn 280ms var(--ease-out) both;
 }
 
@@ -2828,57 +2974,97 @@ body.reduced-motion * {
 
 @keyframes quizFloat {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-5px); }
+  50% { transform: translateY(-6px); }
 }
 
 @keyframes quizWarpIn {
-  from { opacity: 0; transform: scale(0.9, 1.18) translateY(8px); }
+  from { opacity: 0; transform: scale(0.9, 1.2) translateY(8px); }
   to { opacity: 1; transform: scale(1, 1) translateY(0); }
 }
 
 @keyframes quizWarpOut {
   from { opacity: 1; transform: scale(1, 1) translateY(0); }
-  to { opacity: 0; transform: scale(0.92, 1.2) translateY(-10px); }
+  to { opacity: 0; transform: scale(0.92, 1.22) translateY(-12px); }
 }
 
 @keyframes quizDropIn {
-  0% { opacity: 0; transform: translateY(-34px) scale(0.94); }
-  72% { opacity: 1; transform: translateY(3px) scale(1.04, 0.96); }
+  0% { opacity: 0; transform: translateY(-42px) scale(0.94); }
+  72% { opacity: 1; transform: translateY(4px) scale(1.06, 0.94); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes quizDropOut {
   from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(28px) scale(0.94); }
+  to { opacity: 0; transform: translateY(34px) scale(0.94); }
 }
 
 @keyframes quizPeekIn {
-  from { opacity: 0; transform: translateX(46px) rotate(8deg); }
+  from { opacity: 0; transform: translateX(48px) rotate(10deg); }
   to { opacity: 1; transform: translateX(0) rotate(0deg); }
 }
 
 @keyframes quizPeekOut {
   from { opacity: 1; transform: translateX(0) rotate(0deg); }
-  to { opacity: 0; transform: translateX(46px) rotate(10deg); }
+  to { opacity: 0; transform: translateX(52px) rotate(12deg); }
 }
 
 @keyframes quizGlitchIn {
   0% { opacity: 0; transform: translateX(10px); }
-  35% { opacity: 1; transform: translateX(-6px); }
-  65% { opacity: 0.4; transform: translateX(4px); }
+  35% { opacity: 1; transform: translateX(-7px); }
+  65% { opacity: 0.4; transform: translateX(5px); }
   100% { opacity: 1; transform: translateX(0); }
 }
 
 @keyframes quizGlitchOut {
   0% { opacity: 1; transform: translateX(0); }
-  40% { opacity: 0.3; transform: translateX(-7px); }
+  40% { opacity: 0.3; transform: translateX(-8px); }
   75% { opacity: 0.9; transform: translateX(8px); }
-  100% { opacity: 0; transform: translateX(14px); }
+  100% { opacity: 0; transform: translateX(16px); }
+}
+
+@keyframes quizPortalIn {
+  from { opacity: 0; transform: rotateY(-180deg) scale(0.88); }
+  to { opacity: 1; transform: rotateY(0deg) scale(1); }
+}
+
+@keyframes quizPortalOut {
+  from { opacity: 1; transform: rotateY(0deg) scale(1); }
+  to { opacity: 0; transform: rotateY(180deg) scale(0.88); }
+}
+
+@keyframes quizHatchIn {
+  0% { opacity: 0; transform: translateY(28px) scaleY(0.88); clip-path: inset(0 0 100% 0); }
+  100% { opacity: 1; transform: translateY(0) scaleY(1); clip-path: inset(0 0 0 0); }
+}
+
+@keyframes quizHatchOut {
+  0% { opacity: 1; transform: translateY(0); clip-path: inset(0 0 0 0); }
+  100% { opacity: 0; transform: translateY(24px); clip-path: inset(0 0 100% 0); }
+}
+
+@keyframes quizZipIn {
+  from { opacity: 0; transform: translate(-44px, -28px) rotate(-14deg) scale(0.92); }
+  to { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+}
+
+@keyframes quizZipOut {
+  from { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+  to { opacity: 0; transform: translate(44px, -28px) rotate(14deg) scale(0.92); }
+}
+
+@keyframes quizPhaseIn {
+  from { opacity: 0; transform: translateZ(-28px) scale(0.94); filter: blur(3px); }
+  to { opacity: 1; transform: translateZ(0) scale(1); filter: blur(0); }
+}
+
+@keyframes quizPhaseOut {
+  from { opacity: 1; transform: translateZ(0) scale(1); filter: blur(0); }
+  to { opacity: 0; transform: translateZ(-28px) scale(0.94); filter: blur(3px); }
 }
 
 @keyframes quizLoomIn {
-  from { opacity: 0; transform: translateY(-14px) scale(0.92); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(-16px) translateZ(-12px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) translateZ(-6px) scale(1); }
 }
 
 @keyframes quizInternPanic {
@@ -2888,7 +3074,106 @@ body.reduced-motion * {
 
 @keyframes quizDragAway {
   from { opacity: 1; transform: translateX(0); }
-  to { opacity: 0; transform: translateX(115px) rotate(8deg); }
+  to { opacity: 0; transform: translateX(118px) rotate(8deg); }
+}
+
+/* =========================================================================
+   Unique NetCollapse Machined Reticle Custom Cursor (Fine Pointers Only)
+   ========================================================================= */
+@media (hover: hover) and (pointer: fine) {
+  html.has-custom-cursor,
+  html.has-custom-cursor * {
+    cursor: none !important;
+  }
+
+  html.has-custom-cursor input[type="text"],
+  html.has-custom-cursor input[type="search"],
+  html.has-custom-cursor input[type="number"],
+  html.has-custom-cursor textarea,
+  html.has-custom-cursor [contenteditable="true"] {
+    cursor: text !important;
+  }
+}
+
+.nc-cursor-root {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  color: var(--ac-2);
+  transition: opacity 120ms var(--ease-out);
+}
+
+.nc-cursor-root[data-state="hidden"] {
+  opacity: 0;
+}
+
+.nc-cursor-core {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  background: #eceef4;
+  transform-origin: center;
+  rotate: 45deg;
+  will-change: transform;
+  transition: background-color 120ms var(--ease-out), scale 120ms var(--ease-out);
+}
+
+.nc-cursor-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  will-change: transform;
+  color: #8fa6ec;
+  transition: color 140ms var(--ease-out), scale 140ms var(--ease-out);
+  scale: 0.78;
+}
+
+.nc-cursor-root[data-state="interactive"] .nc-cursor-ring {
+  color: #eceef4;
+  scale: 1.05;
+}
+
+.nc-cursor-root[data-state="good"] .nc-cursor-ring {
+  color: var(--ok);
+  scale: 1.05;
+}
+
+.nc-cursor-root[data-state="good"] .nc-cursor-core {
+  background: var(--ok);
+}
+
+.nc-cursor-root[data-state="danger"] .nc-cursor-ring {
+  color: var(--crit);
+  scale: 1.08;
+}
+
+.nc-cursor-root[data-state="danger"] .nc-cursor-core {
+  background: var(--crit);
+}
+
+.nc-cursor-root[data-state="amber"] .nc-cursor-ring {
+  color: #e8b85f;
+  scale: 1.05;
+}
+
+.nc-cursor-root[data-state="amber"] .nc-cursor-core {
+  background: #e8b85f;
+}
+
+.nc-cursor-root[data-state="pressed"] .nc-cursor-ring {
+  scale: 0.62;
+  color: #eceef4;
+}
+
+.nc-cursor-root[data-state="pressed"] .nc-cursor-core {
+  scale: 0.8;
 }
 
 @media (prefers-reduced-motion: reduce) {
