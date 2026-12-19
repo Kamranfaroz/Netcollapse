@@ -548,7 +548,6 @@ select:focus-visible {
    ========================================================================= */
 .sprite-group {
   shape-rendering: crispEdges;
-  cursor: pointer;
 }
 
 .px-o { fill: var(--px-o, #050814); transition: fill 200ms var(--ease-out); }
@@ -690,25 +689,25 @@ select:focus-visible {
 .pay-dish { transform-origin: 18px 8px; transition: transform 220ms var(--ease-spring); }
 
 @media (hover: hover) and (pointer: fine) {
-  .sprite-group:hover .src-nozzle { transform: translateX(1px) scale(1.06); }
-  .sprite-group:hover .anim-src-lift { transform: translateY(-1px); }
-  .sprite-group:hover .dns-sign-a-h { transform: translateX(1px) rotate(-4deg); }
-  .sprite-group:hover .dns-sign-b-h { transform: translateX(-1px) rotate(4deg); }
-  .sprite-group:hover .waf-shield { transform: translateX(1.2px) scale(1.08); }
-  .sprite-group:hover .waf-bit-l { transform: translateX(-1.4px) translateY(-0.8px); }
-  .sprite-group:hover .waf-bit-r { transform: translateX(1.4px) translateY(-0.8px); }
-  .sprite-group:hover .lb-flag-l-h { transform: rotate(22deg) translateY(-0.9px); }
-  .sprite-group:hover .lb-flag-r-h { transform: rotate(-22deg) translateY(-0.9px); }
-  .sprite-group:hover .api-hand-r-h { transform: translateY(-2.4px) rotate(-18deg); }
-  .sprite-group:hover .api-eyes-h { transform: translateY(-0.7px); }
-  .sprite-group:hover .cache-lean { transform: translateX(1.3px) skewX(-7deg); }
-  .sprite-group:hover .cache-speed { opacity: 1; transform: translateX(0); }
-  .sprite-group:hover .db-t1 { transform: translateY(-1.5px); }
-  .sprite-group:hover .db-t2 { transform: translateY(-0.5px); }
-  .sprite-group:hover .db-t3 { transform: translateY(0.4px); }
-  .sprite-group:hover .db-core { opacity: 1; }
-  .sprite-group:hover .pay-dish { transform: rotate(18deg) translateY(-0.6px); }
-  .sprite-group:hover .pay-moon { animation-duration: 1.4s; }
+  .sprite-group[data-hovered="true"] .src-nozzle { transform: translateX(1px) scale(1.06); }
+  .sprite-group[data-hovered="true"] .anim-src-lift { transform: translateY(-1px); }
+  .sprite-group[data-hovered="true"] .dns-sign-a-h { transform: translateX(1px) rotate(-4deg); }
+  .sprite-group[data-hovered="true"] .dns-sign-b-h { transform: translateX(-1px) rotate(4deg); }
+  .sprite-group[data-hovered="true"] .waf-shield { transform: translateX(1.2px) scale(1.08); }
+  .sprite-group[data-hovered="true"] .waf-bit-l { transform: translateX(-1.4px) translateY(-0.8px); }
+  .sprite-group[data-hovered="true"] .waf-bit-r { transform: translateX(1.4px) translateY(-0.8px); }
+  .sprite-group[data-hovered="true"] .lb-flag-l-h { transform: rotate(22deg) translateY(-0.9px); }
+  .sprite-group[data-hovered="true"] .lb-flag-r-h { transform: rotate(-22deg) translateY(-0.9px); }
+  .sprite-group[data-hovered="true"] .api-hand-r-h { transform: translateY(-2.4px) rotate(-18deg); }
+  .sprite-group[data-hovered="true"] .api-eyes-h { transform: translateY(-0.7px); }
+  .sprite-group[data-hovered="true"] .cache-lean { transform: translateX(1.3px) skewX(-7deg); }
+  .sprite-group[data-hovered="true"] .cache-speed { opacity: 1; transform: translateX(0); }
+  .sprite-group[data-hovered="true"] .db-t1 { transform: translateY(-1.5px); }
+  .sprite-group[data-hovered="true"] .db-t2 { transform: translateY(-0.5px); }
+  .sprite-group[data-hovered="true"] .db-t3 { transform: translateY(0.4px); }
+  .sprite-group[data-hovered="true"] .db-core { opacity: 1; }
+  .sprite-group[data-hovered="true"] .pay-dish { transform: rotate(18deg) translateY(-0.6px); }
+  .sprite-group[data-hovered="true"] .pay-moon { animation-duration: 1.4s; }
 }
 
 /* Critical tempo boost */

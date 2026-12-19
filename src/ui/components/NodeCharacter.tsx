@@ -337,6 +337,17 @@ const PAY_CLOUD = [
   '..ooo..ooo..ooo.',
 ];
 
+const HITBOXES: Record<NodeKind, { x: number; y: number; w: number; h: number }> = {
+  source: { x: 4, y: 4, w: 20, h: 13 },
+  dns: { x: 5, y: 2, w: 18, h: 20 },
+  waf: { x: 4, y: 4, w: 20, h: 16 },
+  lb: { x: 3, y: 4, w: 22, h: 16 },
+  api: { x: 3, y: 3, w: 22, h: 15 },
+  cache: { x: 4, y: 5, w: 20, h: 15 },
+  db: { x: 7, y: 5, w: 14, h: 16 },
+  external: { x: 6, y: 4, w: 17, h: 14 },
+};
+
 export interface NodeCharacterProps {
   x: number;
   y: number;
@@ -377,6 +388,7 @@ export function NodeCharacter({
   const uplinkRef = useRef<SVGGElement | null>(null);
   const tapTimerRef = useRef<number | null>(null);
   const [tapExpr, setTapExpr] = useState<'tap-happy' | 'tap-alert' | null>(null);
+  const [hovered, setHovered] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -540,9 +552,16 @@ export function NodeCharacter({
     }
   };
 
-  const handlePointerEnter = (e: React.PointerEvent<SVGGElement>) => {
+  const handlePointerEnter = (e: React.PointerEvent<SVGRectElement>) => {
+    setHovered(true);
     if (e.pointerType === 'mouse') playHoverSfx(kind);
   };
+
+  const handlePointerLeave = () => {
+    setHovered(false);
+  };
+
+  const hitbox = HITBOXES[kind];
 
   const busyLeds = node ? Math.min(4, Math.ceil((node.busy / Math.max(1, node.workers)) * 4)) : 0;
   const qHeight = node && !visual.broken ? Math.max(node.queueLength > 0 ? 1 : 0, Math.round(node.queueFill * 6)) : 0;
@@ -561,36 +580,28 @@ export function NodeCharacter({
         className="sprite-group"
         data-tier={visual.tier}
         data-status={node?.status ?? 'ok'}
+        data-hovered={hovered ? 'true' : 'false'}
         style={paletteStyle}
         transform={`scale(${scale})`}
-        onClick={handleClick}
-        onPointerEnter={handlePointerEnter}
-        role="button"
-        tabIndex={0}
-        aria-label={`${label} (${visual.tier})`}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            handleClick();
-          }
-        }}
+        pointerEvents="none"
       >
         {selected && (
           <rect
-            x={0.5}
-            y={0.5}
-            width={27}
-            height={22}
+            x={hitbox.x - 1}
+            y={hitbox.y - 1}
+            width={hitbox.w + 2}
+            height={hitbox.h + 2}
             fill="none"
             stroke="#9aaeff"
             strokeWidth={0.45}
             strokeDasharray="1.5 1"
+            pointerEvents="none"
           />
         )}
 
-        <rect className="floor-glow" x={6} y={20} width={16} height={2} fill={visual.ringColor} />
+        <rect className="floor-glow" x={6} y={20} width={16} height={2} fill={visual.ringColor} pointerEvents="none" />
 
-        <g ref={tapRef} style={{ transformOrigin: '14px 16px' }}>
+        <g ref={tapRef} style={{ transformOrigin: '14px 16px' }} pointerEvents="none">
           <g className={`tremor ${shakeAmp > 0 ? 'is-shaking' : ''}`}>
             <g className="broken-rig">
               {kind === 'source' && (
@@ -826,7 +837,7 @@ export function NodeCharacter({
 
             {/* Broken Electric Sparks */}
             {visual.broken && (
-              <g className="spark">
+              <g className="spark" pointerEvents="none">
                 <rect x={22} y={4} width={1} height={2} fill="#ff1e42" />
                 <rect x={23} y={5} width={2} height={1} fill="#fde047" />
                 <rect x={24} y={3} width={1} height={2} fill="#ff1e42" />
@@ -836,6 +847,29 @@ export function NodeCharacter({
             )}
           </g>
         </g>
+
+        {/* Tight per-sprite pixel body hitbox — prevents ghost hover triggers in empty space */}
+        <rect
+          x={hitbox.x}
+          y={hitbox.y}
+          width={hitbox.w}
+          height={hitbox.h}
+          fill="transparent"
+          pointerEvents="all"
+          style={{ cursor: 'pointer' }}
+          role="button"
+          tabIndex={0}
+          aria-label={`${label} (${visual.tier})`}
+          onClick={handleClick}
+          onPointerEnter={handlePointerEnter}
+          onPointerLeave={handlePointerLeave}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleClick();
+            }
+          }}
+        />
       </g>
 
       {/* Node Label */}

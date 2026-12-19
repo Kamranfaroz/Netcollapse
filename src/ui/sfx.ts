@@ -102,9 +102,43 @@ function playNoiseBurst(
 }
 
 /**
- * Punchy, steady-pitch 8-bit pixel hover SFX — zero pitch sweeps or scales.
- * Each mascot has its own distinct percussive/chip texture.
+ * Clean, punchy, material-matched 8-bit pixel hover micro-pops.
+ * Steady-pitch only: zero scales, zero pitch sweeps, zero harsh noise static.
  */
+function playFilteredTone(
+  ctx: AudioContext,
+  type: OscillatorType,
+  freq: number,
+  cutoffHz: number,
+  startOffsetS: number,
+  durationS: number,
+  vol: number,
+): void {
+  if (!masterGain) return;
+  const t0 = ctx.currentTime + startOffsetS;
+  const osc = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(cutoffHz, t0);
+  filter.Q.setValueAtTime(0.7, t0);
+
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.linearRampToValueAtTime(vol, t0 + 0.002);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durationS);
+
+  osc.connect(filter);
+  filter.connect(gain);
+  gain.connect(masterGain);
+
+  osc.start(t0);
+  osc.stop(t0 + durationS + 0.01);
+}
+
 export function playHoverSfx(kind: NodeKind): void {
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
   if (now - lastHoverMs < 65) return;
@@ -114,45 +148,43 @@ export function playHoverSfx(kind: NodeKind): void {
 
   switch (kind) {
     case 'source':
-      // Sharp 8-bit radar blip + crisp click
-      playTone(ctx, 'square', 440, 440, 0, 0.026, 0.28);
-      playNoiseBurst(ctx, 'bandpass', 1800, 4, 0, 0.018, 0.24);
+      // Tight low-passed square blip + crisp punch click
+      playFilteredTone(ctx, 'square', 520, 1600, 0, 0.022, 0.24);
+      playTone(ctx, 'triangle', 180, 180, 0, 0.007, 0.3);
       break;
     case 'dns':
-      // Mechanical telegraph double-tap
-      playTone(ctx, 'square', 780, 780, 0, 0.013, 0.24);
-      playTone(ctx, 'square', 780, 780, 0.022, 0.013, 0.26);
+      // Woody compass tok + mallet transient
+      playTone(ctx, 'triangle', 680, 680, 0, 0.026, 0.34);
+      playTone(ctx, 'triangle', 1400, 1400, 0, 0.005, 0.22);
       break;
     case 'waf':
-      // Punchy pixel armor clink
-      playNoiseBurst(ctx, 'bandpass', 2600, 8, 0, 0.032, 0.36);
-      playTone(ctx, 'square', 190, 190, 0, 0.022, 0.3);
+      // Clean pixel steel tink (dual triangle, zero noise)
+      playTone(ctx, 'triangle', 980, 980, 0, 0.03, 0.26);
+      playTone(ctx, 'triangle', 1480, 1480, 0, 0.028, 0.16);
       break;
     case 'lb':
-      // Switchboard relay toggle snap
-      playTone(ctx, 'square', 520, 520, 0, 0.018, 0.26);
-      playNoiseBurst(ctx, 'bandpass', 1600, 5, 0, 0.016, 0.28);
+      // Snappy switchboard blup + octave click
+      playFilteredTone(ctx, 'square', 420, 1400, 0, 0.024, 0.26);
+      playTone(ctx, 'triangle', 840, 840, 0, 0.009, 0.2);
       break;
     case 'api':
-      // GameBoy/NES cursor pop
-      playTone(ctx, 'square', 660, 660, 0, 0.024, 0.28);
-      playTone(ctx, 'square', 1320, 1320, 0, 0.01, 0.2);
+      // Warm classic menu pip
+      playFilteredTone(ctx, 'square', 580, 1800, 0, 0.026, 0.26);
       break;
     case 'cache':
-      // Snappy electric spark
-      playNoiseBurst(ctx, 'highpass', 3800, 2, 0, 0.028, 0.3);
-      playTone(ctx, 'square', 1100, 1100, 0, 0.014, 0.22);
+      // Snappy lightweight electric zt
+      playTone(ctx, 'triangle', 1240, 1240, 0, 0.018, 0.26);
+      playTone(ctx, 'triangle', 2480, 2480, 0, 0.008, 0.18);
       break;
     case 'db':
-      // Retro disk-drive seek clunk
-      playTone(ctx, 'triangle', 115, 115, 0, 0.036, 0.48);
-      playTone(ctx, 'square', 115, 115, 0, 0.022, 0.2);
-      playNoiseBurst(ctx, 'lowpass', 340, 1.5, 0, 0.02, 0.34);
+      // Solid heavy stone thump + sub-knock
+      playTone(ctx, 'triangle', 145, 145, 0, 0.034, 0.44);
+      playTone(ctx, 'sine', 72, 72, 0, 0.024, 0.38);
       break;
     case 'external':
-      // 8-bit radio beacon double-pulse
-      playTone(ctx, 'square', 740, 740, 0, 0.011, 0.24);
-      playTone(ctx, 'square', 740, 740, 0.023, 0.011, 0.24);
+      // Airy floating boop + soft fifth
+      playTone(ctx, 'sine', 620, 620, 0, 0.03, 0.32);
+      playTone(ctx, 'sine', 930, 930, 0, 0.026, 0.14);
       break;
   }
 }
