@@ -1,0 +1,39 @@
+export { SimulationEngine } from './engine';
+export { AutoScaler, CircuitBreaker, TokenBucket } from './defences';
+export { MinHeap } from './heap';
+export { normalizeSeed, SeededRng, SimConfigError } from './prng';
+export {
+  createDefaultDefences,
+  createEcommerceCheckoutPreset,
+  createPaymentGatewayPreset,
+  createReadHeavyCatalogPreset,
+  createSingleNodePreset,
+} from './presets';
+export { validateDefences, validateSimConfig } from './validate';
+export type {
+  ActiveFault,
+  AnalyticalStats,
+  ArrivalSegment,
+  AutoScalerConfig,
+  BreakerState,
+  CacheConfig,
+  CircuitBreakerConfig,
+  Defences,
+  DefencesPatch,
+  EngineMode,
+  MetricSample,
+  NodeConfig,
+  NodeKind,
+  NodeMetricsSnapshot,
+  NodeRuntimeStatus,
+  PipelineTopology,
+  RateLimiterConfig,
+  RequestOutcome,
+  RetryConfig,
+  RetryPolicy,
+  SimConfig,
+  SimEventCategory,
+  SimEventLogEntry,
+  VisualPacketEvent,
+  WafConfig,
+} from './types';
