@@ -6,6 +6,10 @@ export interface CustomCursorProps {
 
 type CursorState = 'default' | 'interactive' | 'good' | 'danger' | 'amber' | 'pressed' | 'hidden';
 
+const SNAP_DISTANCE_PX = 400;
+const SETTLE_EPS_PX = 0.05;
+const SMOOTH_RATE = 24;
+
 function classifyTarget(target: EventTarget | null): CursorState {
   if (!(target instanceof Element)) return 'default';
   if (
@@ -40,7 +44,8 @@ export function CustomCursor({ reducedMotion }: CustomCursorProps) {
     const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
     if (!mq.matches) return;
 
-    document.documentElement.classList.add('has-custom-cursor');
+    const html = document.documentElement;
+    html.classList.add('has-custom-cursor');
 
     let targetX = -100;
     let targetY = -100;
@@ -50,36 +55,98 @@ export function CustomCursor({ reducedMotion }: CustomCursorProps) {
     let pressed = false;
     let baseState: CursorState = 'default';
     let rafId = 0;
+    let lastTs = 0;
 
     const applyState = () => {
-      if (!rootRef.current) return;
-      if (!visible || baseState === 'hidden') {
-        rootRef.current.dataset.state = 'hidden';
-      } else if (pressed) {
-        rootRef.current.dataset.state = 'pressed';
-      } else {
-        rootRef.current.dataset.state = baseState;
+      const root = rootRef.current;
+      if (!root) return;
+      root.dataset.state =
+        !visible || baseState === 'hidden' ? 'hidden' : pressed ? 'pressed' : baseState;
+    };
+
+    const writeTransforms = (x: number, y: number) => {
+      if (ringRef.current) {
+        ringRef.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
       }
+    };
+
+    const stopLoop = () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      lastTs = 0;
+    };
+
+    const tick = (ts: number) => {
+      const dt = lastTs === 0 ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
+      const alpha = reducedRef.current ? 1 : 1 - Math.exp(-SMOOTH_RATE * dt);
+      ringX += (targetX - ringX) * alpha;
+      ringY += (targetY - ringY) * alpha;
+
+      if (Math.hypot(targetX - ringX, targetY - ringY) < SETTLE_EPS_PX) {
+        ringX = targetX;
+        ringY = targetY;
+        writeTransforms(ringX, ringY);
+        stopLoop();
+        return;
+      }
+
+      writeTransforms(ringX, ringY);
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const ensureLoop = () => {
+      if (rafId === 0) {
+        lastTs = 0;
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const hide = () => {
+      visible = false;
+      pressed = false;
+      stopLoop();
+      applyState();
     };
 
     const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        html.classList.remove('has-custom-cursor');
+        hide();
+        return;
+      }
       if (e.pointerType !== 'mouse') return;
+
+      html.classList.add('has-custom-cursor');
       targetX = e.clientX;
       targetY = e.clientY;
-      if (!visible) {
+      pressed = (e.buttons & 1) !== 0;
+
+      if (!visible || Math.hypot(targetX - ringX, targetY - ringY) > SNAP_DISTANCE_PX) {
         visible = true;
         ringX = targetX;
         ringY = targetY;
+        writeTransforms(ringX, ringY);
+      } else {
+        ensureLoop();
       }
-      baseState = classifyTarget(e.target);
-      applyState();
 
       if (coreRef.current) {
-        coreRef.current.style.transform = `translate3d(${targetX.toFixed(1)}px, ${targetY.toFixed(1)}px, 0)`;
+        coreRef.current.style.transform = `translate3d(${targetX}px, ${targetY}px, 0)`;
       }
+
+      baseState = classifyTarget(e.target);
+      applyState();
     };
 
     const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        html.classList.remove('has-custom-cursor');
+        hide();
+        return;
+      }
       if (e.pointerType !== 'mouse') return;
       pressed = true;
       baseState = classifyTarget(e.target);
@@ -88,53 +155,50 @@ export function CustomCursor({ reducedMotion }: CustomCursorProps) {
 
     const onUp = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
-      pressed = false;
+      pressed = (e.buttons & 1) !== 0;
       baseState = classifyTarget(e.target);
       applyState();
     };
 
-    const onLeave = () => {
-      visible = false;
-      applyState();
-    };
-
-    const tick = () => {
-      const lerp = reducedRef.current ? 1 : 0.24;
-      ringX += (targetX - ringX) * lerp;
-      ringY += (targetY - ringY) * lerp;
-      if (ringRef.current) {
-        ringRef.current.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0)`;
-      }
-      rafId = window.requestAnimationFrame(tick);
+    const onVisibility = () => {
+      if (document.hidden) hide();
     };
 
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerdown', onDown, { passive: true });
     window.addEventListener('pointerup', onUp, { passive: true });
-    document.addEventListener('pointerleave', onLeave);
-    rafId = window.requestAnimationFrame(tick);
+    window.addEventListener('pointercancel', hide, { passive: true });
+    window.addEventListener('blur', hide);
+    document.addEventListener('mouseleave', hide);
+    document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
-      document.documentElement.classList.remove('has-custom-cursor');
+      stopLoop();
+      html.classList.remove('has-custom-cursor');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
-      document.removeEventListener('pointerleave', onLeave);
-      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('pointercancel', hide);
+      window.removeEventListener('blur', hide);
+      document.removeEventListener('mouseleave', hide);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 
+  // Outer refs only receive translate3d; inner nodes own scale/rotate/color transitions.
   return (
     <div ref={rootRef} className="nc-cursor-root" data-state="hidden" aria-hidden="true">
       <div ref={ringRef} className="nc-cursor-ring">
-        <svg viewBox="0 0 26 26" width={26} height={26} fill="none">
+        <svg className="nc-cursor-ring-svg" viewBox="0 0 26 26" width={26} height={26} fill="none">
           <path d="M2 8V2H8" stroke="currentColor" strokeWidth={1.6} />
           <path d="M18 2H24V8" stroke="currentColor" strokeWidth={1.6} />
           <path d="M24 18V24H18" stroke="currentColor" strokeWidth={1.6} />
           <path d="M8 24H2V18" stroke="currentColor" strokeWidth={1.6} />
         </svg>
       </div>
-      <div ref={coreRef} className="nc-cursor-core" />
+      <div ref={coreRef} className="nc-cursor-core">
+        <div className="nc-cursor-core-dot" />
+      </div>
     </div>
   );
 }

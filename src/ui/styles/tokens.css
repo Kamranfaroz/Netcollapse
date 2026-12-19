@@ -3100,80 +3100,77 @@ body.reduced-motion * {
   inset: 0;
   z-index: 9999;
   pointer-events: none;
-  color: var(--ac-2);
-  transition: opacity 120ms var(--ease-out);
+  transition: opacity 110ms var(--ease-out);
 }
 
 .nc-cursor-root[data-state="hidden"] {
   opacity: 0;
 }
 
-.nc-cursor-core {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 5px;
-  height: 5px;
-  margin: -2.5px 0 0 -2.5px;
-  background: #eceef4;
-  transform-origin: center;
-  rotate: 45deg;
-  will-change: transform;
-  transition: background-color 120ms var(--ease-out), scale 120ms var(--ease-out);
-}
-
+/* Position-only outer wrappers (JS owns translate3d exclusively) */
+.nc-cursor-core,
 .nc-cursor-ring {
   position: fixed;
   top: 0;
   left: 0;
-  width: 26px;
-  height: 26px;
-  margin: -13px 0 0 -13px;
   will-change: transform;
+  pointer-events: none;
+}
+
+.nc-cursor-core-dot {
+  width: 5px;
+  height: 5px;
+  transform: translate(-50%, -50%) rotate(45deg) scale(1);
+  background: #eceef4;
+  transition: background-color 130ms var(--ease-out), transform 130ms var(--ease-out);
+}
+
+.nc-cursor-ring-svg {
+  display: block;
+  transform: translate(-50%, -50%) scale(0.78);
   color: #8fa6ec;
-  transition: color 140ms var(--ease-out), scale 140ms var(--ease-out);
-  scale: 0.78;
+  transition: color 130ms var(--ease-out), transform 130ms var(--ease-out);
 }
 
-.nc-cursor-root[data-state="interactive"] .nc-cursor-ring {
+.nc-cursor-root[data-state="interactive"] .nc-cursor-ring-svg {
   color: #eceef4;
-  scale: 1.05;
+  transform: translate(-50%, -50%) scale(1.05);
 }
 
-.nc-cursor-root[data-state="good"] .nc-cursor-ring {
+.nc-cursor-root[data-state="good"] .nc-cursor-ring-svg {
   color: var(--ok);
-  scale: 1.05;
+  transform: translate(-50%, -50%) scale(1.05);
 }
 
-.nc-cursor-root[data-state="good"] .nc-cursor-core {
+.nc-cursor-root[data-state="good"] .nc-cursor-core-dot {
   background: var(--ok);
 }
 
-.nc-cursor-root[data-state="danger"] .nc-cursor-ring {
+.nc-cursor-root[data-state="danger"] .nc-cursor-ring-svg {
   color: var(--crit);
-  scale: 1.08;
+  transform: translate(-50%, -50%) scale(1.08);
 }
 
-.nc-cursor-root[data-state="danger"] .nc-cursor-core {
+.nc-cursor-root[data-state="danger"] .nc-cursor-core-dot {
   background: var(--crit);
 }
 
-.nc-cursor-root[data-state="amber"] .nc-cursor-ring {
+.nc-cursor-root[data-state="amber"] .nc-cursor-ring-svg {
   color: #e8b85f;
-  scale: 1.05;
+  transform: translate(-50%, -50%) scale(1.05);
 }
 
-.nc-cursor-root[data-state="amber"] .nc-cursor-core {
+.nc-cursor-root[data-state="amber"] .nc-cursor-core-dot {
   background: #e8b85f;
 }
 
-.nc-cursor-root[data-state="pressed"] .nc-cursor-ring {
-  scale: 0.62;
+.nc-cursor-root[data-state="pressed"] .nc-cursor-ring-svg {
   color: #eceef4;
+  transform: translate(-50%, -50%) scale(0.62);
 }
 
-.nc-cursor-root[data-state="pressed"] .nc-cursor-core {
-  scale: 0.8;
+.nc-cursor-root[data-state="pressed"] .nc-cursor-core-dot {
+  transform: translate(-50%, -50%) rotate(45deg) scale(0.8);
 }
 
 @media (prefers-reduced-motion: reduce) {
