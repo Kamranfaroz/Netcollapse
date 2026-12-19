@@ -1,11 +1,18 @@
 import { useRef } from 'react';
 import { playHoverSfx, playUiAckSfx, unlockSfx } from '../sfx';
+import { CustomSelect, type SelectOption } from './Controls';
 
 export type AppMode = 'sandbox' | 'custom' | 'incident' | 'replay';
 export type PresetKey =
   | 'ecommerce-checkout'
   | 'payment-gateway'
   | 'read-heavy-catalog';
+
+const PRESET_OPTIONS: readonly SelectOption<PresetKey>[] = [
+  { value: 'ecommerce-checkout', label: 'E-Commerce Checkout', meta: '8 nodes · full stack' },
+  { value: 'payment-gateway', label: 'Payment Gateway', meta: '4 nodes · 3rd-party' },
+  { value: 'read-heavy-catalog', label: 'Read-Heavy Catalog', meta: '4 nodes · cache-first' },
+];
 
 export interface TopBarProps {
   mode: AppMode;
@@ -132,16 +139,12 @@ export function TopBar({
         </button>
 
         {mode === 'sandbox' && (
-          <select
-            className="sys-select"
-            aria-label="Architecture preset"
+          <CustomSelect
+            ariaLabel="Architecture preset"
+            options={PRESET_OPTIONS}
             value={preset}
-            onChange={(e) => onPresetChange(e.target.value as PresetKey)}
-          >
-            <option value="ecommerce-checkout">ecommerce-checkout</option>
-            <option value="payment-gateway">payment-gateway</option>
-            <option value="read-heavy-catalog">read-heavy-catalog</option>
-          </select>
+            onChange={onPresetChange}
+          />
         )}
 
         {mode === 'custom' && (

@@ -288,3 +288,79 @@ export function playInvalidPlacementSfx(): void {
   playTone(ctx, 'square', 175, 160, 0, 0.055, 0.34);
   playTone(ctx, 'square', 135, 118, 0.07, 0.065, 0.36);
 }
+
+/**
+ * Retro game-style typewriter voice blips for the floating Quiz Judge & Intern mascots.
+ */
+export function playPixelSpeechBlip(
+  voice: 'auditor' | 'intern' | 'muffled',
+  charCode: number,
+): void {
+  const ctx = getContext(false);
+  if (!ctx) return;
+
+  if (voice === 'auditor') {
+    const f = 210 + (charCode % 7) * 18;
+    playTone(ctx, 'square', f, f, 0, 0.032, 0.14);
+    playTone(ctx, 'triangle', f * 0.5, f * 0.5, 0, 0.03, 0.14);
+  } else if (voice === 'intern') {
+    const f = 460 + (charCode % 6) * 28;
+    playTone(ctx, 'triangle', f, f + 24, 0, 0.028, 0.22);
+  } else {
+    const f = 125 + (charCode % 4) * 10;
+    playTone(ctx, 'triangle', f, f - 18, 0, 0.028, 0.26);
+    playNoiseBurst(ctx, 'lowpass', 380, 2.2, 0, 0.026, 0.2);
+  }
+}
+
+/**
+ * Crisp monocle/scanner double-chirp when hovering the Quiz Judge.
+ */
+export function playJudgeHoverSfx(): void {
+  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+  if (now - lastHoverMs < 130) return;
+  const ctx = getContext(false);
+  if (!ctx) return;
+  lastHoverMs = now;
+
+  playTone(ctx, 'square', 360, 360, 0, 0.04, 0.16);
+  playTone(ctx, 'triangle', 720, 720, 0, 0.036, 0.22);
+  playTone(ctx, 'square', 480, 480, 0.055, 0.07, 0.18);
+  playTone(ctx, 'triangle', 960, 960, 0.055, 0.064, 0.18);
+}
+
+/**
+ * Cheeky 2-note robot scoff when clicking/tapping the Quiz Judge.
+ */
+export function playJudgeTapSfx(): void {
+  const ctx = getContext(true);
+  if (!ctx) return;
+  playTone(ctx, 'square', 290, 240, 0, 0.065, 0.26);
+  playTone(ctx, 'triangle', 380, 260, 0.072, 0.075, 0.3);
+}
+
+/**
+ * Retro warp/slide cue when the Quiz Judge enters or leaves.
+ */
+export function playJudgeWarpSfx(dir: 'in' | 'out'): void {
+  const ctx = getContext(false);
+  if (!ctx) return;
+  if (dir === 'in') {
+    playTone(ctx, 'triangle', 220, 560, 0, 0.14, 0.22);
+    playTone(ctx, 'square', 140, 360, 0.02, 0.11, 0.1);
+  } else {
+    playTone(ctx, 'triangle', 520, 175, 0, 0.15, 0.22);
+    playNoiseBurst(ctx, 'bandpass', 980, 3.5, 0.03, 0.12, 0.12);
+  }
+}
+
+/**
+ * Dramatic low 2-note sting when the Auditor looms behind the Intern in the meme gag.
+ */
+export function playMemeLoomSfx(): void {
+  const ctx = getContext(false);
+  if (!ctx) return;
+  playTone(ctx, 'sawtooth', 145, 110, 0, 0.14, 0.26);
+  playTone(ctx, 'triangle', 72.5, 55, 0, 0.21, 0.38);
+  playTone(ctx, 'square', 108, 82, 0.09, 0.12, 0.18);
+}

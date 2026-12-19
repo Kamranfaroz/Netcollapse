@@ -25,6 +25,40 @@
 * {
   box-sizing: border-box;
   border-radius: 0;
+  scrollbar-width: thin;
+  scrollbar-color: #2c3242 #090b0f;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #090b0f;
+  border-left: 1px solid var(--line);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2c3242;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #454f68;
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: var(--ac);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--bg-deep);
 }
 
 html,
@@ -304,6 +338,143 @@ select:focus-visible {
 
 .sys-input {
   width: 78px;
+}
+
+/* Custom Animated Preset Dropdown */
+.preset-dd {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.preset-dd-trigger {
+  height: 28px;
+  min-width: 174px;
+  padding: 0 9px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  color: var(--tx);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    transform 110ms var(--ease-out),
+    border-color 150ms var(--ease-out),
+    background-color 150ms var(--ease-out);
+}
+
+.preset-dd-trigger:active {
+  transform: scale(0.98);
+}
+
+.preset-dd.is-open .preset-dd-trigger {
+  border-color: var(--ac-2);
+  background: var(--bg-3);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .preset-dd-trigger:hover {
+    border-color: var(--ac-2);
+    background: var(--bg-3);
+  }
+}
+
+.preset-dd-chevron {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: var(--mute);
+  transition: transform 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+
+.preset-dd.is-open .preset-dd-chevron {
+  transform: rotate(180deg);
+  color: var(--ac-2);
+}
+
+.preset-dd-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 224px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  padding: 3px 0;
+  display: flex;
+  flex-direction: column;
+  z-index: 60;
+  transform-origin: top left;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+@starting-style {
+  .preset-dd-menu {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+.preset-dd-item {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: transparent;
+  padding: 8px 11px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
+}
+
+.preset-dd-title {
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tx-2);
+  line-height: 1.2;
+}
+
+.preset-dd-meta {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--dim);
+  letter-spacing: 0.04em;
+}
+
+.preset-dd-item.is-selected {
+  background: rgba(59, 99, 217, 0.12);
+  border-left-color: var(--ac-2);
+}
+
+.preset-dd-item.is-selected .preset-dd-title {
+  color: var(--tx);
+  font-weight: 600;
+}
+
+.preset-dd-item.is-highlighted:not(.is-selected) {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .preset-dd-item:hover:not(.is-selected) {
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .preset-dd-item:hover .preset-dd-title {
+    color: var(--tx);
+  }
 }
 
 .conservation-pill {
@@ -2472,6 +2643,252 @@ select:focus-visible {
 
 body.reduced-motion * {
   animation: none !important;
+}
+
+/* =========================================================================
+   Floating Quiz Judge & Meme Sidekick Mascots
+   ========================================================================= */
+.quiz-agent-dock {
+  position: absolute;
+  right: 20px;
+  bottom: 16px;
+  width: 210px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 35;
+  pointer-events: none;
+}
+
+.quiz-speech {
+  position: relative;
+  max-width: 220px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-top: 2px solid #8fa6ec;
+  padding: 7px 9px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--tx);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transform-origin: bottom right;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+@starting-style {
+  .quiz-speech {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
+}
+
+.quiz-speech.voice-intern {
+  border-top-color: var(--ok);
+}
+
+.quiz-speech.voice-muffled {
+  border-top-color: var(--crit);
+  color: #ffc5cc;
+}
+
+.quiz-speech-who {
+  font-size: 8.5px;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+
+.quiz-speech.voice-intern .quiz-speech-who {
+  color: var(--ok);
+}
+
+.quiz-speech.voice-muffled .quiz-speech-who {
+  color: var(--crit);
+}
+
+.quiz-speech-text {
+  min-height: 1.4em;
+  word-wrap: break-word;
+}
+
+.quiz-stage {
+  position: relative;
+  width: 96px;
+  height: 98px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+.quiz-sprite {
+  display: block;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
+}
+
+.quiz-actor {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  transform-origin: bottom center;
+}
+
+.quiz-actor:focus-visible {
+  outline: none;
+  filter: drop-shadow(0 0 6px var(--ac-2));
+}
+
+.quiz-auditor.state-auditor-idle {
+  animation: quizFloat 2.8s ease-in-out infinite;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .quiz-auditor:hover .quiz-sprite {
+    transform: translateX(-3px) rotate(-4deg) scale(1.04);
+    transition: transform 160ms var(--ease-out);
+  }
+}
+
+/* 4 Unique Entrance/Exit Variants */
+.quiz-auditor.variant-warp.state-auditor-enter,
+.quiz-auditor.variant-warp.state-auditor-return {
+  animation: quizWarpIn 360ms var(--ease-out) both;
+}
+.quiz-auditor.variant-warp.state-auditor-exit {
+  animation: quizWarpOut 300ms var(--ease-in-out) both;
+}
+
+.quiz-auditor.variant-drop.state-auditor-enter,
+.quiz-auditor.variant-drop.state-auditor-return {
+  animation: quizDropIn 400ms var(--ease-spring) both;
+}
+.quiz-auditor.variant-drop.state-auditor-exit {
+  animation: quizDropOut 300ms var(--ease-in-out) both;
+}
+
+.quiz-auditor.variant-peek.state-auditor-enter,
+.quiz-auditor.variant-peek.state-auditor-return {
+  animation: quizPeekIn 380ms var(--ease-out) both;
+}
+.quiz-auditor.variant-peek.state-auditor-exit {
+  animation: quizPeekOut 320ms var(--ease-in-out) both;
+}
+
+.quiz-auditor.variant-glitch.state-auditor-enter,
+.quiz-auditor.variant-glitch.state-auditor-return {
+  animation: quizGlitchIn 340ms steps(5) both;
+}
+.quiz-auditor.variant-glitch.state-auditor-exit {
+  animation: quizGlitchOut 300ms steps(5) both;
+}
+
+/* 5-Stage Meme Gag Choreography */
+.quiz-meme-pair {
+  position: relative;
+  width: 96px;
+  height: 98px;
+}
+
+.quiz-meme-intern {
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  z-index: 2;
+}
+
+.quiz-meme-intern.state-intern-enter {
+  animation: quizPeekIn 340ms var(--ease-out) both;
+}
+
+.quiz-meme-intern.state-mouth-cover,
+.quiz-meme-intern.state-drag-away {
+  animation: quizInternPanic 110ms linear infinite;
+}
+
+.quiz-meme-auditor {
+  position: absolute;
+  right: 0;
+  bottom: 24px;
+  z-index: 1;
+  animation: quizLoomIn 280ms var(--ease-out) both;
+}
+
+.quiz-meme-pair.state-drag-away {
+  animation: quizDragAway 420ms var(--ease-in-out) both;
+}
+
+@keyframes quizFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes quizWarpIn {
+  from { opacity: 0; transform: scale(0.9, 1.18) translateY(8px); }
+  to { opacity: 1; transform: scale(1, 1) translateY(0); }
+}
+
+@keyframes quizWarpOut {
+  from { opacity: 1; transform: scale(1, 1) translateY(0); }
+  to { opacity: 0; transform: scale(0.92, 1.2) translateY(-10px); }
+}
+
+@keyframes quizDropIn {
+  0% { opacity: 0; transform: translateY(-34px) scale(0.94); }
+  72% { opacity: 1; transform: translateY(3px) scale(1.04, 0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes quizDropOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(28px) scale(0.94); }
+}
+
+@keyframes quizPeekIn {
+  from { opacity: 0; transform: translateX(46px) rotate(8deg); }
+  to { opacity: 1; transform: translateX(0) rotate(0deg); }
+}
+
+@keyframes quizPeekOut {
+  from { opacity: 1; transform: translateX(0) rotate(0deg); }
+  to { opacity: 0; transform: translateX(46px) rotate(10deg); }
+}
+
+@keyframes quizGlitchIn {
+  0% { opacity: 0; transform: translateX(10px); }
+  35% { opacity: 1; transform: translateX(-6px); }
+  65% { opacity: 0.4; transform: translateX(4px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes quizGlitchOut {
+  0% { opacity: 1; transform: translateX(0); }
+  40% { opacity: 0.3; transform: translateX(-7px); }
+  75% { opacity: 0.9; transform: translateX(8px); }
+  100% { opacity: 0; transform: translateX(14px); }
+}
+
+@keyframes quizLoomIn {
+  from { opacity: 0; transform: translateY(-14px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes quizInternPanic {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-1.5px); }
+}
+
+@keyframes quizDragAway {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(115px) rotate(8deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {

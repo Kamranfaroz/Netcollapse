@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 export interface ToggleSwitchProps {
   checked: boolean;
@@ -166,6 +166,131 @@ export function SegmentedControl<T extends string>({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+export interface SelectOption<T extends string> {
+  value: T;
+  label: string;
+  meta?: string;
+}
+
+export interface CustomSelectProps<T extends string> {
+  options: readonly SelectOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+  ariaLabel: string;
+}
+
+export function CustomSelect<T extends string>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+}: CustomSelectProps<T>) {
+  const [open, setOpen] = useState(false);
+  const [highlightIdx, setHighlightIdx] = useState(0);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const listId = useId();
+
+  const selectedIdx = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
+  const selected = options[selectedIdx] ?? options[0];
+
+  useEffect(() => {
+    if (!open) return;
+    setHighlightIdx(selectedIdx);
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setHighlightIdx((i) => (i + 1) % options.length);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setHighlightIdx((i) => (i - 1 + options.length) % options.length);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const opt = options[highlightIdx];
+        if (opt) onChange(opt.value);
+        setOpen(false);
+      }
+    };
+
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, options, highlightIdx, selectedIdx, onChange]);
+
+  return (
+    <div ref={rootRef} className={`preset-dd ${open ? 'is-open' : ''}`}>
+      <button
+        type="button"
+        className="preset-dd-trigger"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span>{selected?.label ?? value}</span>
+        <svg
+          className="preset-dd-chevron"
+          viewBox="0 0 12 12"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M2.5 4.5L6 8L9.5 4.5"
+            stroke="currentColor"
+            strokeWidth={1.5}
+            strokeLinecap="square"
+          />
+        </svg>
+      </button>
+
+      {open && (
+        <div
+          id={listId}
+          role="listbox"
+          aria-label={ariaLabel}
+          className="preset-dd-menu"
+        >
+          {options.map((opt, idx) => {
+            const isSelected = opt.value === value;
+            const isHighlighted = idx === highlightIdx;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                className={`preset-dd-item ${isSelected ? 'is-selected' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}
+                onMouseEnter={() => setHighlightIdx(idx)}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+              >
+                <span className="preset-dd-title">{opt.label}</span>
+                {opt.meta && <span className="preset-dd-meta">{opt.meta}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -23,6 +23,7 @@ import {
 import { playSimEventSfx, playTierWarningSfx, playUiAckSfx, unlockSfx } from '../sfx';
 import { computeSystemTier, type StressTier } from '../stress';
 import { StageCanvas } from './StageCanvas';
+import { QuizMascotAgent } from './QuizMascotAgent';
 import { TelemetryDock } from './TelemetryDock';
 
 type IncidentPhase = 'briefing' | 'running' | 'decision' | 'resolving' | 'complete';
@@ -505,6 +506,11 @@ export function IncidentView({ showBubbles, reducedMotion, seed }: IncidentViewP
                 </button>
               </div>
             </div>
+            <QuizMascotAgent
+              selectedImmId={selectedImm.id}
+              selectedPermId={selectedPerm.id}
+              reducedMotion={reducedMotion}
+            />
           </div>
         )}
 
