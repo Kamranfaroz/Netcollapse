@@ -22,6 +22,8 @@ import {
 import { computeSystemTier, type StressTier } from './stress';
 import { ChaosPanel } from './components/ChaosPanel';
 import { DefencePanel } from './components/DefencePanel';
+import { IncidentView } from './components/IncidentView';
+import { ReplayPanel } from './components/ReplayPanel';
 import { StageCanvas } from './components/StageCanvas';
 import { TelemetryDock } from './components/TelemetryDock';
 import { TopBar, type AppMode, type PresetKey } from './components/TopBar';
@@ -212,7 +214,10 @@ export function App() {
   const baselineP95Ms = engineRef.current.config.baselineP95Ms ?? 120;
 
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      style={mode === 'sandbox' ? undefined : { gridTemplateRows: '48px minmax(0, 1fr)' }}
+    >
       <TopBar
         mode={mode}
         onModeChange={setMode}
@@ -307,21 +312,16 @@ export function App() {
               onPatch={handlePatchDefences}
             />
           </>
+        ) : mode === 'incident' ? (
+          <IncidentView showBubbles={showBubbles} reducedMotion={reducedMotion} seed={seed} />
         ) : (
-          <div className="placeholder-stage">
-            <div className="placeholder-box">
-              <h2>{mode === 'incident' ? 'Incident Commander — Phase 3' : 'Traffic Replay — Phase 4'}</h2>
-              <p>
-                {mode === 'incident'
-                  ? 'Three real-engine incident scenarios (Midnight Flash Sale, Botnet Flood, Flaky Payment API) with 3-timeline counterfactual grading and deterministic post-mortem export land in Phase 3.'
-                  : 'Local offline .har and JSON access-log replay with hostile-input validation and bundled sample traces lands in Phase 4.'}
-              </p>
-            </div>
-          </div>
+          <ReplayPanel showBubbles={showBubbles} reducedMotion={reducedMotion} />
         )}
       </main>
 
-      <TelemetryDock history={snapshot.history} latest={snapshot.latest} events={snapshot.events} />
+      {mode === 'sandbox' && (
+        <TelemetryDock history={snapshot.history} latest={snapshot.latest} events={snapshot.events} />
+      )}
     </div>
   );
 }

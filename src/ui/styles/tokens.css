@@ -530,6 +530,119 @@ select:focus-visible {
   color: #ff8ca0;
 }
 
+/* Incident Commander & Replay UI */
+.incident-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 7, 18, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 30;
+}
+
+.incident-card {
+  width: 100%;
+  max-width: 560px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--ac);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.decision-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.choice-btn {
+  width: 100%;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform 110ms var(--ease-out);
+}
+
+.choice-btn strong {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--tx);
+}
+
+.choice-btn span {
+  font-size: 11px;
+  color: var(--mute);
+  line-height: 1.38;
+}
+
+.choice-btn:active {
+  transform: scale(0.985);
+}
+
+.choice-btn.selected {
+  background: var(--bg-3);
+  border-color: var(--ac);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .choice-btn:hover {
+    border-color: var(--ac-2);
+  }
+}
+
+.kpi-tile {
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--mono);
+}
+
+.kpi-tile span {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+}
+
+.kpi-tile strong {
+  font-size: 14px;
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+}
+
+.dropzone {
+  border: 1px dashed var(--line-2);
+  background: var(--bg);
+  padding: 16px 12px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--mute);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+
+.dropzone.active {
+  border-color: var(--ac);
+  background: var(--bg-3);
+  color: var(--tx);
+}
+
 /* Placeholder Panel for Phase 3/4 Tabs */
 .placeholder-stage {
   grid-column: 1 / -1;

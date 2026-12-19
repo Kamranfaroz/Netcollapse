@@ -1,0 +1,12 @@
+[
+  { "timestampMs": 0, "method": "GET", "path": "/api/drop/sku-99", "status": 200, "durationMs": 38, "sizeBytes": 2048 },
+  { "timestampMs": 200, "method": "GET", "path": "/api/drop/sku-99", "status": 200, "durationMs": 45, "sizeBytes": 2048 },
+  { "timestampMs": 420, "method": "POST", "path": "/api/login", "status": 403, "durationMs": 9, "sizeBytes": 120, "malicious": true },
+  { "timestampMs": 650, "method": "POST", "path": "/api/checkout", "status": 200, "durationMs": 112, "sizeBytes": 920 },
+  { "timestampMs": 900, "method": "POST", "path": "/api/checkout", "status": 429, "durationMs": 14, "sizeBytes": 96 },
+  { "timestampMs": 1150, "method": "GET", "path": "/api/drop/sku-99", "status": 503, "durationMs": 820, "sizeBytes": 180 },
+  { "timestampMs": 1400, "method": "POST", "path": "/api/payment", "status": 504, "durationMs": 1500, "sizeBytes": 0 },
+  { "timestampMs": 1750, "method": "POST", "path": "/api/checkout", "status": 200, "durationMs": 240, "sizeBytes": 920 },
+  { "timestampMs": 2100, "method": "GET", "path": "/api/drop/sku-99", "status": 200, "durationMs": 84, "sizeBytes": 2048 },
+  { "timestampMs": 2600, "method": "GET", "path": "/api/drop/sku-99", "status": 200, "durationMs": 41, "sizeBytes": 2048 }
+]
