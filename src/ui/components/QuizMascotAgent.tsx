@@ -290,7 +290,7 @@ function nudgeOutOfObstacles(pt: Pos): Pos {
  * Picks a random open roaming spot across the viewport that avoids modals,
  * panels, dock, toolbar, and pipeline mascot nodes.
  */
-function pickOpenRoamingSpot(current: Pos, rng: () => number): Pos {
+function pickOpenRoamingSpot(current: Pos, rng: () => number, preferNearby = false): Pos {
   if (typeof window === 'undefined') return current;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -322,6 +322,16 @@ function pickOpenRoamingSpot(current: Pos, rng: () => number): Pos {
     .filter((cand) => !obstacles.some((ob) => rectsOverlap(makeRect(cand), ob, 12)));
 
   if (clearSpots.length === 0) return current;
+
+  if (preferNearby) {
+    const nearby = clearSpots.filter((p) => {
+      const d = Math.hypot(p.x - current.x, p.y - current.y);
+      return d >= 70 && d <= 300;
+    });
+    if (nearby.length > 0) {
+      return nearby[Math.floor(rng() * nearby.length)] ?? nearby[0]!;
+    }
+  }
 
   const distant = clearSpots.filter((p) => Math.hypot(p.x - current.x, p.y - current.y) > 90);
   const pool = distant.length > 0 ? distant : clearSpots;
@@ -725,6 +735,7 @@ export function QuizMascotAgent({
 
       scheduleTimer(() => {
         setScene('away');
+        setControlsOpen(false);
         setSpeechFull('');
         setSpeechShown('');
         scheduleTimer(onDone, 780);
@@ -757,6 +768,7 @@ export function QuizMascotAgent({
 
         scheduleTimer(() => {
           setScene('away');
+          setControlsOpen(false);
           setSpeechFull('');
           setSpeechShown('');
 
@@ -767,7 +779,7 @@ export function QuizMascotAgent({
               return;
             }
             // Pick a fresh non-blocking open spot on every re-entry
-            if (!hasMovedRef.current) {
+            if (!pausedRef.current && !hasMovedRef.current) {
               setIsRoaming(false);
               setPos(pickOpenRoamingSpot(posRef.current, rngRef.current));
             }
@@ -814,7 +826,7 @@ export function QuizMascotAgent({
   // Start initial cycle on mount (pick a clean open spot after layout paints)
   useEffect(() => {
     const initSpot = window.setTimeout(() => {
-      if (!hasMovedRef.current) {
+      if (!pausedRef.current && !hasMovedRef.current) {
         setPos(pickOpenRoamingSpot(posRef.current, rngRef.current));
       }
     }, 60);
@@ -845,17 +857,17 @@ export function QuizMascotAgent({
     }
   }, [paused, clearScheduled, scheduleCycleExit]);
 
-  // Gentle screen-wide autonomous roaming while idle & unpaused
+  // Subtle nearby autonomous drifting while idle & unpaused
   useEffect(() => {
     if (paused || isDragging || controlsOpen || isHovered || reducedMotion) return;
     const id = window.setInterval(() => {
       if (sceneRef.current !== 'auditor-idle') return;
-      const next = pickOpenRoamingSpot(posRef.current, rngRef.current);
+      const next = pickOpenRoamingSpot(posRef.current, rngRef.current, true);
       if (Math.hypot(next.x - posRef.current.x, next.y - posRef.current.y) > 40) {
         setIsRoaming(true);
         setPos(next);
       }
-    }, 4500);
+    }, 13000);
     return () => window.clearInterval(id);
   }, [paused, isDragging, controlsOpen, isHovered, reducedMotion]);
 
@@ -912,10 +924,10 @@ export function QuizMascotAgent({
     return () => window.removeEventListener('pointermove', onMove);
   }, []);
 
-  // Keep default corner synced on window resize
+  // Keep default corner synced on window resize (never relocate if paused or moved)
   useEffect(() => {
     const onResize = () => {
-      setPos((prev) => (hasMovedRef.current ? clampToViewport(prev) : defaultPos()));
+      setPos((prev) => (hasMovedRef.current || pausedRef.current ? clampToViewport(prev) : defaultPos()));
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
@@ -1062,7 +1074,7 @@ export function QuizMascotAgent({
           </div>
         )}
 
-        {controlsOpen && (
+        {controlsOpen && scene !== 'away' && scene !== 'drag-away' && (
           <div
             className={`quiz-ctrl-pill ${onLeftSide ? 'align-left' : 'align-right'}`}
             role="toolbar"
