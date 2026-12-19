@@ -1,0 +1,106 @@
+{
+  "id": "midnight-flash-sale",
+  "title": "Midnight Flash Sale",
+  "subtitle": "Traffic surge + hot cache stampede + blind retries",
+  "briefing": "A viral drop pushes checkout traffic from 40 rps to 200 rps at T+20s. At T+30s the hot product cache expires while mobile clients retry blindly on failure. Stop the bleeding first, then harden the architecture.",
+  "preset": "ecommerce-checkout",
+  "durationS": 75,
+  "baselineP95Ms": 140,
+  "revenuePerRequest": 15,
+  "cacheHotKeyHitRate": 0.90,
+  "nodeOverrides": [
+    { "nodeId": "db", "workers": 2, "serviceRate": 8, "queueCap": 15, "timeoutS": 0.9 },
+    { "nodeId": "external", "workers": 8, "serviceRate": 30, "queueCap": 40, "timeoutS": 1.5 }
+  ],
+  "arrivals": [
+    { "startS": 0, "ratePerS": 40 },
+    { "startS": 20, "ratePerS": 155 },
+    { "startS": 50, "ratePerS": 40 }
+  ],
+  "initialDefences": {
+    "retry": { "policy": "blind", "maxRetries": 2, "baseS": 0.06 },
+    "cacheCoalescing": false
+  },
+  "timedEvents": [
+    {
+      "timeS": 25,
+      "kind": "cacheExpire",
+      "description": "Hot SKU cache key expired — concurrent misses stampede the DB"
+    },
+    {
+      "timeS": 38,
+      "kind": "cacheExpire",
+      "description": "Cache TTL evicted again during peak checkout surge"
+    }
+  ],
+  "trigger": {
+    "kind": "errorRate",
+    "value": 0.12,
+    "minTimeS": 22
+  },
+  "immediateChoices": [
+    {
+      "id": "edge-rate-limit",
+      "label": "Enable Edge Rate Limiter (170 rps)",
+      "summary": "Cap runaway retry bursts with burst=60 and switch off blind retries so DB survives stampedes.",
+      "effects": {
+        "rateLimiter": { "enabled": true, "ratePerS": 170, "burst": 60 },
+        "retry": { "policy": "backoff", "maxRetries": 1, "baseS": 0.1 }
+      }
+    },
+    {
+      "id": "double-api-nodes",
+      "label": "Double API Nodes (2 → 4)",
+      "summary": "Scale the stateless tier immediately without protecting the database.",
+      "effects": {
+        "scaleApiTo": 4
+      }
+    },
+    {
+      "id": "drop-all-traffic",
+      "label": "Kill Switch: Drop All Traffic",
+      "summary": "Clamp ingress to 1 rps until the sale window ends.",
+      "effects": {
+        "dropAllTraffic": true
+      }
+    }
+  ],
+  "permanentChoices": [
+    {
+      "id": "coalesce-backoff-cb",
+      "label": "Cache Coalescing + Backoff + DB Breaker",
+      "summary": "Singleflight refill collapses stampedes, jittered backoff damps retries, and DB breaker prevents cascades.",
+      "effects": {
+        "cacheCoalescing": true,
+        "retry": { "policy": "backoff", "maxRetries": 2, "baseS": 0.08 },
+        "circuitBreaker": {
+          "enabled": true,
+          "targetNodeId": "db",
+          "windowS": 5,
+          "errorRate": 0.65,
+          "minRequests": 25,
+          "openS": 2,
+          "probes": 3
+        }
+      }
+    },
+    {
+      "id": "more-blind-retries",
+      "label": "Increase Blind Retries (×4)",
+      "summary": "Ask clients to retry aggressively whenever checkout returns 503.",
+      "effects": {
+        "cacheCoalescing": false,
+        "retry": { "policy": "blind", "maxRetries": 4, "baseS": 0.05 }
+      }
+    },
+    {
+      "id": "coalesce-only",
+      "label": "Cache Coalescing Only",
+      "summary": "Fix the hot-key stampede, but leave blind retries and DB unprotected.",
+      "effects": {
+        "cacheCoalescing": true,
+        "retry": { "policy": "blind", "maxRetries": 2, "baseS": 0.08 }
+      }
+    }
+  ]
+}

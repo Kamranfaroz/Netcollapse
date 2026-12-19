@@ -1,0 +1,78 @@
+{
+  "id": "botnet-flood",
+  "title": "Botnet Credential Flood",
+  "subtitle": "50 rps shoppers buried under 280 rps malicious bots",
+  "briefing": "Legitimate traffic holds steady at 50 rps. At T+15s a botnet unleashes 280 rps of credential-stuffing requests for 25 seconds, drowning API and DB capacity. Separate bad traffic from real buyers.",
+  "preset": "ecommerce-checkout",
+  "durationS": 65,
+  "baselineP95Ms": 140,
+  "revenuePerRequest": 15,
+  "arrivals": [
+    { "startS": 0, "ratePerS": 50 }
+  ],
+  "initialDefences": {
+    "waf": { "enabled": false, "detectRate": 0.92 },
+    "retry": { "policy": "blind", "maxRetries": 2, "baseS": 0.06 }
+  },
+  "timedEvents": [
+    {
+      "timeS": 15,
+      "kind": "ddos",
+      "ratePerS": 280,
+      "durationS": 25,
+      "description": "Botnet flood launched: +280 malicious rps for 25s"
+    }
+  ],
+  "trigger": {
+    "kind": "errorRate",
+    "value": 0.2,
+    "minTimeS": 16
+  },
+  "immediateChoices": [
+    {
+      "id": "enable-waf",
+      "label": "Activate WAF Signature Rule (94%)",
+      "summary": "Filter malicious bot traffic at the edge so legitimate 50 rps buyers pass cleanly.",
+      "effects": {
+        "waf": { "enabled": true, "detectRate": 0.94 }
+      }
+    },
+    {
+      "id": "blind-rate-limit",
+      "label": "Edge Rate Limiter Only (120 rps)",
+      "summary": "Protect the backend, though bots still compete with real users for tokens.",
+      "effects": {
+        "rateLimiter": { "enabled": true, "ratePerS": 120, "burst": 25 }
+      }
+    },
+    {
+      "id": "scale-api-bots",
+      "label": "Auto-Scale API Fleet (2 → 6)",
+      "summary": "Throw extra API pods at the botnet without blocking malicious traffic.",
+      "effects": {
+        "scaleApiTo": 6
+      }
+    }
+  ],
+  "permanentChoices": [
+    {
+      "id": "tuned-waf-plus-rl",
+      "label": "Tuned WAF (97%) + Edge Rate Limiter",
+      "summary": "Block bot signatures at the edge and backstop with a token bucket and jittered backoff.",
+      "effects": {
+        "waf": { "enabled": true, "detectRate": 0.97 },
+        "rateLimiter": { "enabled": true, "ratePerS": 120, "burst": 30 },
+        "retry": { "policy": "backoff", "maxRetries": 2, "baseS": 0.08 }
+      }
+    },
+    {
+      "id": "scale-only",
+      "label": "Keep 6 API Nodes (No Edge Filter)",
+      "summary": "Absorb bot traffic with compute instead of filtering at the edge.",
+      "effects": {
+        "scaleApiTo": 6,
+        "waf": { "enabled": false, "detectRate": 0.5 }
+      }
+    }
+  ]
+}

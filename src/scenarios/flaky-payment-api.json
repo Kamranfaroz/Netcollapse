@@ -1,0 +1,109 @@
+{
+  "id": "flaky-payment-api",
+  "title": "Flaky Payment API",
+  "subtitle": "3rd-party slowdown 50ms → 3s causes zombie worker cascade",
+  "briefing": "Your external payment provider degrades 60× (from ~50ms to 3s) at T+20s. API workers block waiting on slow calls, queues fill, and blind retries amplify the meltdown. Fail fast and break the cascade.",
+  "preset": "payment-gateway",
+  "durationS": 90,
+  "baselineP95Ms": 120,
+  "revenuePerRequest": 25,
+  "arrivals": [
+    { "startS": 0, "ratePerS": 35 }
+  ],
+  "initialDefences": {
+    "retry": { "policy": "blind", "maxRetries": 2, "baseS": 0.08 }
+  },
+  "initialNodeTimeouts": [
+    { "nodeId": "api-1", "timeoutS": 2.5 },
+    { "nodeId": "api-2", "timeoutS": 2.5 }
+  ],
+  "timedEvents": [
+    {
+      "timeS": 20,
+      "kind": "latencySpike",
+      "nodeId": "external",
+      "factor": 60,
+      "durationS": 45,
+      "description": "External payment API degraded ×60 (~3,000ms mean latency)"
+    }
+  ],
+  "trigger": {
+    "kind": "p95Ms",
+    "value": 450,
+    "minTimeS": 21
+  },
+  "immediateChoices": [
+    {
+      "id": "breaker-500ms",
+      "label": "Circuit Breaker + 500ms Timeout",
+      "summary": "Trip the payment breaker fast so API workers release instead of hanging for 2.5s.",
+      "effects": {
+        "circuitBreaker": {
+          "enabled": true,
+          "targetNodeId": "external",
+          "windowS": 4,
+          "errorRate": 0.35,
+          "minRequests": 5,
+          "openS": 5,
+          "probes": 2
+        },
+        "nodeTimeouts": [
+          { "nodeId": "api-1", "timeoutS": 0.5 },
+          { "nodeId": "api-2", "timeoutS": 0.5 }
+        ],
+        "retry": { "policy": "backoff", "maxRetries": 1, "baseS": 0.1 }
+      }
+    },
+    {
+      "id": "more-retries",
+      "label": "Increase Blind Retries (×4)",
+      "summary": "Retry payments immediately up to 4 times so transient blips succeed.",
+      "effects": {
+        "retry": { "policy": "blind", "maxRetries": 4, "baseS": 0.05 }
+      }
+    },
+    {
+      "id": "scale-api-payment",
+      "label": "Scale API Nodes (2 → 6)",
+      "summary": "Add more worker threads while keeping the 2.5s blocking timeout.",
+      "effects": {
+        "scaleApiTo": 6
+      }
+    }
+  ],
+  "permanentChoices": [
+    {
+      "id": "cb-backoff",
+      "label": "Circuit Breaker + 500ms Timeout + Backoff",
+      "summary": "Bound tail latency, fast-fail unhealthy dependencies, and probe recovery cleanly.",
+      "effects": {
+        "circuitBreaker": {
+          "enabled": true,
+          "targetNodeId": "external",
+          "windowS": 4,
+          "errorRate": 0.3,
+          "minRequests": 4,
+          "openS": 5,
+          "probes": 2
+        },
+        "nodeTimeouts": [
+          { "nodeId": "api-1", "timeoutS": 0.5 },
+          { "nodeId": "api-2", "timeoutS": 0.5 }
+        ],
+        "retry": { "policy": "backoff", "maxRetries": 1, "baseS": 0.12 }
+      }
+    },
+    {
+      "id": "long-timeout-blind",
+      "label": "Raise Timeout to 4s + Blind Retries",
+      "summary": "Wait longer for the payment gateway and keep retrying immediately.",
+      "effects": {
+        "nodeTimeouts": [
+          { "nodeId": "api-1", "timeoutS": 4.0 },
+          { "nodeId": "api-2", "timeoutS": 4.0 }
+        ],
+        "retry": { "policy": "blind", "maxRetries": 4, "baseS": 0.05 }
+      }
+    }
+  ]
+}
