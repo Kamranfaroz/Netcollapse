@@ -1,4 +1,5 @@
 import botnetFloodRaw from './botnet-flood.json';
+import credentialStuffingRaw from './credential-stuffing.json';
 import flakyPaymentApiRaw from './flaky-payment-api.json';
 import messagingStormRaw from './messaging-storm.json';
 import midnightFlashSaleRaw from './midnight-flash-sale.json';
@@ -11,6 +12,7 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
   validateScenario(flakyPaymentApiRaw),
   validateScenario(messagingStormRaw),
   validateScenario(universityEnrollmentRaw),
+  validateScenario(credentialStuffingRaw),
 ];
 
 export {

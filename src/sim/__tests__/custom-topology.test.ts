@@ -150,4 +150,26 @@ describe('Custom topology & live node tuning', () => {
     }
     expect(eng.getLatestSample().arrivalsTotal).toBeGreaterThan(200);
   });
+
+  it('injectCredentialStuffing raises malicious load and auth latency then recovers cleanly', () => {
+    const eng = new SimulationEngine(createCustomArchitectPreset('cred-stuff-test'));
+    eng.advance(1);
+    const before = eng.getLatestSample();
+    expect(before.maliciousArrivalsTotal).toBe(0);
+
+    eng.injectCredentialStuffing(160, 4, 'api-1');
+    eng.advance(2);
+    const mid = eng.getLatestSample();
+    expect(mid.maliciousArrivalsTotal).toBeGreaterThan(50);
+    expect(mid.nodes.find((n) => n.id === 'api-1')?.latencyFactor).toBeCloseTo(3.5, 2);
+    expect(eng.getActiveFaults().some((f) => f.kind === 'cred-stuffing')).toBe(true);
+
+    eng.advance(4);
+    const after = eng.getLatestSample();
+    expect(after.nodes.find((n) => n.id === 'api-1')?.latencyFactor).toBeCloseTo(1, 2);
+    expect(eng.getActiveFaults().length).toBe(0);
+    for (const s of eng.getHistory()) {
+      expect(s.conservationDelta).toBe(0);
+    }
+  });
 });

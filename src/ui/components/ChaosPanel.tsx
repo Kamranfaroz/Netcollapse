@@ -20,6 +20,7 @@ export interface ChaosPanelProps {
   onToggleNode?: (kind: Exclude<NodeKind, 'source' | 'api'>) => void;
   onAddApiNode?: () => void;
   onInjectDdos: () => void;
+  onInjectCredStuffing?: () => void;
   onInjectRetryStorm: () => void;
   onInjectLatencySpike: (nodeId: string, factor: number) => void;
   onInjectCrashApi: () => void;
@@ -45,6 +46,7 @@ export function ChaosPanel({
   onToggleNode,
   onAddApiNode,
   onInjectDdos,
+  onInjectCredStuffing,
   onInjectRetryStorm,
   onInjectLatencySpike,
   onInjectCrashApi,
@@ -62,6 +64,7 @@ export function ChaosPanel({
   };
 
   const hasDdos = activeFaults.some((f) => f.kind === 'ddos');
+  const hasCredStuffing = activeFaults.some((f) => f.kind === 'cred-stuffing');
   const hasStorm = activeFaults.some((f) => f.kind === 'retry-storm');
   const hasDbSlow = activeFaults.some((f) => f.kind === 'latency' && f.nodeId === 'db' && f.magnitude > 1);
   const hasExtSlow = activeFaults.some((f) => f.kind === 'latency' && f.nodeId === 'external' && f.magnitude > 1);
@@ -192,6 +195,20 @@ export function ChaosPanel({
           </span>
           <span className="mag">+250 rps</span>
         </button>
+
+        {onInjectCredStuffing && (
+          <button
+            type="button"
+            className={`chaos-btn ${hasCredStuffing ? 'is-active' : ''} ${firingId === 'cred' ? 'is-firing' : ''}`}
+            onClick={() => fire('cred', onInjectCredStuffing)}
+          >
+            <span className="chaos-btn-left">
+              <span className="chaos-dot" aria-hidden="true" />
+              <span>Password Stealer</span>
+            </span>
+            <span className="mag">+180 · ×3.5</span>
+          </button>
+        )}
 
         <button
           type="button"

@@ -105,6 +105,10 @@ const INTRO_LINES: Record<AppMode, readonly string[]> = {
     'Hm. Confident posture. Let us see.',
     'Logging this decision for the post-mortem.',
   ],
+  learn: [
+    'Class is in session. Follow me.',
+    'Time to learn how servers survive.',
+  ],
   replay: [
     'Forensics mode. Who broke it last time?',
     'Ah, replaying yesterday’s mistake.',
@@ -112,6 +116,12 @@ const INTRO_LINES: Record<AppMode, readonly string[]> = {
     'Let us see how bad that spike really was.',
   ],
 };
+
+const STEALER_LINES = [
+  'Password stealers hammering Auth! Turn on WAF!',
+  'Credential stuffing detected! Lock the gates!',
+  'Someone brought a leaked password list!',
+] as const;
 
 const EXIT_LINES = [
   'I cannot watch this. Stepping out.',
@@ -628,6 +638,9 @@ export interface QuizMascotAgentProps {
   selectedNodeId?: string | null;
   quizActive?: boolean;
   quizChoiceKey?: string;
+  teachTargetNodeId?: string | null;
+  teachLine?: string;
+  hasCredStuffing?: boolean;
   canBoom?: boolean;
   onBoomNode?: (nodeId: string) => void;
   reducedMotion: boolean;
@@ -641,6 +654,9 @@ export function QuizMascotAgent({
   selectedNodeId = null,
   quizActive = false,
   quizChoiceKey,
+  teachTargetNodeId = null,
+  teachLine,
+  hasCredStuffing = false,
   canBoom = false,
   onBoomNode,
   reducedMotion,
@@ -674,6 +690,7 @@ export function QuizMascotAgent({
   const pauseMountedRef = useRef(false);
   const lastAlertKeyRef = useRef<string>('');
   const lastAlertAtRef = useRef<number>(0);
+  const lastCredRef = useRef<boolean>(hasCredStuffing);
   const boomSeqRef = useRef(0);
   const rpgBusyRef = useRef(false);
   const portalBusyRef = useRef(false);
@@ -883,7 +900,7 @@ export function QuizMascotAgent({
   const scheduleCycleExit = useCallback(() => {
     const dwellMs = 11000 + Math.floor(rngRef.current() * 2800);
     scheduleTimer(() => {
-      if (pausedRef.current || rpgBusyRef.current) {
+      if (pausedRef.current || rpgBusyRef.current || modeRef.current === 'learn') {
         if (!pausedRef.current) scheduleCycleExit();
         return;
       }
@@ -997,14 +1014,66 @@ export function QuizMascotAgent({
 
   // Periodic portal jump to a fresh open spot while idle & unpaused
   useEffect(() => {
-    if (paused || isDragging || controlsOpen || isHovered || quizActive || firingRpg) return;
+    if (
+      paused ||
+      isDragging ||
+      controlsOpen ||
+      isHovered ||
+      quizActive ||
+      firingRpg ||
+      mode === 'learn'
+    ) {
+      return;
+    }
     const id = window.setInterval(() => {
       if (sceneRef.current !== 'auditor-idle' || portalBusyRef.current || rpgBusyRef.current) return;
       const next = pickOpenRoamingSpot(posRef.current, rngRef.current, true);
       portalHopTo(next);
     }, 13000);
     return () => window.clearInterval(id);
-  }, [paused, isDragging, controlsOpen, isHovered, quizActive, firingRpg, portalHopTo]);
+  }, [paused, isDragging, controlsOpen, isHovered, quizActive, firingRpg, mode, portalHopTo]);
+
+  // Guided Tour (Learn Mode): portal beside the currently taught component & explain it.
+  useEffect(() => {
+    if (mode !== 'learn') return;
+    const t = window.setTimeout(() => {
+      setScene('auditor-idle');
+      setGaze('quiz');
+      if (teachLine) {
+        say(teachLine, 'auditor');
+      }
+      if (!teachTargetNodeId) {
+        portalHopTo(defaultPos());
+        return;
+      }
+      const el =
+        teachTargetNodeId === 'source'
+          ? document.querySelector<SVGGElement>('.stage-svg .sprite-group[aria-label^="Source"]')
+          : document.querySelector<SVGGElement>(`.stage-svg [data-node-id="${teachTargetNodeId}"]`);
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const aboveY = rect.top - DOCK_H - 12;
+      const belowY = rect.bottom + 14;
+      const candidate: Pos = clampToViewport({
+        x: rect.left + rect.width / 2 - DOCK_W / 2,
+        y: aboveY >= 64 ? aboveY : belowY,
+      });
+      portalHopTo(candidate);
+    }, 100);
+    return () => window.clearTimeout(t);
+  }, [mode, teachTargetNodeId, teachLine, portalHopTo, say]);
+
+  // Dedicated alert line when a Password Stealer / credential-stuffing wave begins
+  useEffect(() => {
+    const prev = lastCredRef.current;
+    lastCredRef.current = hasCredStuffing;
+    if (!prev && hasCredStuffing && !rpgBusyRef.current) {
+      if (sceneRef.current === 'auditor-idle' || sceneRef.current === 'auditor-return') {
+        setGaze('wide');
+        say(pick(STEALER_LINES), 'auditor', 3600);
+      }
+    }
+  }, [hasCredStuffing, pick, say]);
 
   // Auto-dodge on mode switch, inspector open, or quiz modal appearance
   useEffect(() => {
@@ -1031,6 +1100,7 @@ export function QuizMascotAgent({
 
   // React to mode or preset switches with a contextual line
   useEffect(() => {
+    if (mode === 'learn') return;
     if (sceneRef.current === 'auditor-idle' && !rpgBusyRef.current) {
       const presetLines = preset ? PRESET_LINES[preset] : undefined;
       if (mode === 'sandbox' && presetLines) {

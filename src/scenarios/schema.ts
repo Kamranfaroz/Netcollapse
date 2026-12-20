@@ -17,7 +17,7 @@ export type ScenarioPresetId =
 
 export interface ScenarioTimedEvent {
   timeS: number;
-  kind: 'ddos' | 'cacheExpire' | 'latencySpike' | 'nodeCrash' | 'retryStorm';
+  kind: 'ddos' | 'cacheExpire' | 'latencySpike' | 'nodeCrash' | 'retryStorm' | 'credStuffing';
   ratePerS?: number;
   durationS?: number;
   nodeId?: string;
@@ -101,6 +101,7 @@ const VALID_EVENTS = new Set<string>([
   'latencySpike',
   'nodeCrash',
   'retryStorm',
+  'credStuffing',
 ]);
 const VALID_TRIGGERS = new Set<string>(['time', 'errorRate', 'p95Ms']);
 const VALID_RETRIES = new Set<string>(['none', 'blind', 'backoff']);
@@ -327,7 +328,7 @@ export function validateScenario(raw: unknown): ScenarioDefinition {
       throw new ScenarioValidationError(`timedEvents[${i}].kind`, `Unknown event kind "${String(ev.kind)}"`);
     }
     assertNonEmptyString(`timedEvents[${i}].description`, ev.description);
-    if (ev.kind === 'ddos') {
+    if (ev.kind === 'ddos' || ev.kind === 'credStuffing') {
       assertPositive(`timedEvents[${i}].ratePerS`, ev.ratePerS);
       assertPositive(`timedEvents[${i}].durationS`, ev.durationS);
     } else if (ev.kind === 'latencySpike') {

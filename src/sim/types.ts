@@ -256,7 +256,7 @@ export interface AnalyticalStats {
 
 export interface ActiveFault {
   id: number;
-  kind: 'ddos' | 'latency' | 'crash' | 'retry-storm';
+  kind: 'ddos' | 'latency' | 'crash' | 'retry-storm' | 'cred-stuffing';
   nodeId?: string;
   startedAtS: number;
   endsAtS: number;

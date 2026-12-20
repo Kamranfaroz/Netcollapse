@@ -20,6 +20,7 @@ import {
 } from '../sim';
 import {
   playSimEventSfx,
+  playStealerAlertSfx,
   playTierWarningSfx,
   playUiAckSfx,
   setSfxEnabled,
@@ -33,6 +34,7 @@ import { IncidentView } from './components/IncidentView';
 import { QuizMascotAgent } from './components/QuizMascotAgent';
 import { ReplayPanel } from './components/ReplayPanel';
 import { StageCanvas } from './components/StageCanvas';
+import { TEACH_STEPS, TeachDock, type TeachDemoKind } from './components/TeachDock';
 import { TelemetryDock } from './components/TelemetryDock';
 import { TopBar, type AppMode, type PresetKey } from './components/TopBar';
 
@@ -91,6 +93,7 @@ export function App() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [quizChoiceKey, setQuizChoiceKey] = useState<string>('');
   const [quizActive, setQuizActive] = useState<boolean>(false);
+  const [learnStepIdx, setLearnStepIdx] = useState<number>(0);
 
   const engineRef = useRef<SimulationEngine>(new SimulationEngine(buildPreset('ecommerce-checkout', 'winter-2026')));
   const pendingPacketsRef = useRef<VisualPacketEvent[]>([]);
@@ -158,7 +161,12 @@ export function App() {
       lastTs = ts;
       const clampedDt = Math.min(0.1, rawDt);
 
-      if ((modeRef.current === 'sandbox' || modeRef.current === 'custom') && playingRef.current) {
+      if (
+        (modeRef.current === 'sandbox' ||
+          modeRef.current === 'custom' ||
+          modeRef.current === 'learn') &&
+        playingRef.current
+      ) {
         const engine = engineRef.current;
         engine.advance(clampedDt * speedRef.current);
         const drained = engine.drainVisualPackets();
@@ -192,7 +200,13 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      if (modeRef.current !== 'sandbox' && modeRef.current !== 'custom') return;
+      if (
+        modeRef.current !== 'sandbox' &&
+        modeRef.current !== 'custom' &&
+        modeRef.current !== 'learn'
+      ) {
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
         unlockSfx();
@@ -221,10 +235,38 @@ export function App() {
     setMode(next);
     if (next === 'custom' && engineRef.current.config.id !== 'custom-architect') {
       resetSimulation(preset, seed, true);
-    } else if (next === 'sandbox' && engineRef.current.config.id === 'custom-architect') {
+    } else if (next === 'learn') {
+      setLearnStepIdx(0);
+      resetSimulation('messaging-app', seed, false);
+    } else if (
+      next === 'sandbox' &&
+      (engineRef.current.config.id === 'custom-architect' || mode === 'learn')
+    ) {
       resetSimulation(preset, seed, false);
     }
     playUiAckSfx();
+  };
+
+  const handleRunTeachDemo = (kind: TeachDemoKind) => {
+    const eng = engineRef.current;
+    if (kind === 'bots') {
+      eng.injectDdos(200, 10);
+      playSimEventSfx('chaos');
+    } else if (kind === 'stealer') {
+      eng.injectCredentialStuffing(180, 10, nodeIds.has('tls') ? 'tls' : undefined);
+      playStealerAlertSfx();
+    } else if (kind === 'cache') {
+      eng.injectCacheExpire();
+      if (nodeIds.has('db')) eng.injectLatencySpike('db', 5, 6);
+      playSimEventSfx('cache-expire');
+    } else if (kind === 'slow-db') {
+      if (nodeIds.has('db')) eng.injectLatencySpike('db', 12, 8);
+      playSimEventSfx('chaos');
+    } else if (kind === 'scale') {
+      eng.scaleApiNodesImmediate(4);
+      playSimEventSfx('scale-up');
+    }
+    syncNow();
   };
 
   const handlePresetChange = (next: PresetKey) => {
@@ -373,8 +415,11 @@ export function App() {
   const apiCount = snapshot.latest.nodes.filter((n) => n.kind === 'api').length;
   const baselineP95Ms = engineRef.current.config.baselineP95Ms ?? 120;
 
-  const isLiveMode = mode === 'sandbox' || mode === 'custom';
-  const activeStagePresetId = mode === 'custom' ? 'custom-architect' : preset;
+  const isLiveMode = mode === 'sandbox' || mode === 'custom' || mode === 'learn';
+  const activeStagePresetId =
+    mode === 'custom' ? 'custom-architect' : mode === 'learn' ? 'messaging-app' : preset;
+  const activeTeachStep = TEACH_STEPS[learnStepIdx] ?? TEACH_STEPS[0]!;
+  const hasCredStuffing = snapshot.faults.some((f) => f.kind === 'cred-stuffing');
   const systemTier = computeSystemTier(snapshot.latest.nodes, baselineP95Ms);
 
   // Pick the highest-priority stressed/crashed node for live mascot reactions.
@@ -456,6 +501,11 @@ export function App() {
                 playSimEventSfx('chaos');
                 syncNow();
               }}
+              onInjectCredStuffing={() => {
+                engineRef.current.injectCredentialStuffing(180, 12);
+                playStealerAlertSfx();
+                syncNow();
+              }}
               onInjectRetryStorm={() => {
                 const eng = engineRef.current;
                 const target = nodeIds.has('db') ? 'db' : nodeIds.has('external') ? 'external' : undefined;
@@ -528,6 +578,7 @@ export function App() {
               onRemoveNode={handleRemoveCustomNode}
               rateLimiterEnabled={Boolean(snapshot.defences.rateLimiter?.enabled)}
               cacheCoalescing={Boolean(snapshot.defences.cacheCoalescing)}
+              highlightNodeId={mode === 'learn' ? activeTeachStep.nodeId : null}
               pendingPacketsRef={pendingPacketsRef}
               isPlaying={isPlaying}
             />
@@ -554,9 +605,18 @@ export function App() {
         )}
       </main>
 
-      {isLiveMode && (
+      {mode === 'learn' ? (
+        <TeachDock
+          stepIdx={learnStepIdx}
+          onPrev={() => setLearnStepIdx((i) => Math.max(0, i - 1))}
+          onNext={() => setLearnStepIdx((i) => Math.min(TEACH_STEPS.length - 1, i + 1))}
+          onSelectStep={setLearnStepIdx}
+          onRunDemo={handleRunTeachDemo}
+          onFinishToSandbox={() => handleModeChange('sandbox')}
+        />
+      ) : isLiveMode ? (
         <TelemetryDock history={snapshot.history} latest={snapshot.latest} events={snapshot.events} />
-      )}
+      ) : null}
 
       <QuizMascotAgent
         mode={mode}
@@ -566,6 +626,9 @@ export function App() {
         selectedNodeId={selectedNodeId}
         quizActive={quizActive}
         quizChoiceKey={quizChoiceKey}
+        teachTargetNodeId={mode === 'learn' ? activeTeachStep.nodeId : null}
+        teachLine={mode === 'learn' ? activeTeachStep.mascotLine : undefined}
+        hasCredStuffing={hasCredStuffing}
         canBoom={isLiveMode}
         onBoomNode={(nodeId) => {
           try {

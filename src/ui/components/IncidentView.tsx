@@ -126,7 +126,16 @@ export function IncidentView({
   const [evaluation, setEvaluation] = useState<IncidentEvaluation | null>(null);
   const [copyStatus, setCopyStatus] = useState<string>('');
   const [activeFaultEvents, setActiveFaultEvents] = useState<
-    Array<{ id: number; timeS: number; endsAtS: number; nodeId: string; description: string; tag: string; severity: 'warn' | 'crit' }>
+    Array<{
+      id: number;
+      kind: ScenarioDefinition['timedEvents'][number]['kind'];
+      timeS: number;
+      endsAtS: number;
+      nodeId: string;
+      description: string;
+      tag: string;
+      severity: 'warn' | 'crit';
+    }>
   >([]);
 
   const engineRef = useRef<SimulationEngine>(new SimulationEngine(buildScenarioConfig(scenario, seed)));
@@ -232,27 +241,33 @@ export function IncidentView({
               ev.nodeId ??
               (ev.kind === 'cacheExpire'
                 ? 'cache'
-                : ev.kind === 'ddos'
+                : ev.kind === 'ddos' || ev.kind === 'credStuffing'
                   ? 'source'
                   : 'db');
             const tag =
               ev.kind === 'ddos'
                 ? `BOTS +${ev.ratePerS ?? 200}`
-                : ev.kind === 'cacheExpire'
-                  ? 'TTL EXP'
-                  : ev.kind === 'latencySpike'
-                    ? `SLOW ×${ev.factor ?? 6}`
-                    : ev.kind === 'nodeCrash'
-                      ? 'CRASH'
-                      : `RETRY ×${ev.factor ?? 6}`;
+                : ev.kind === 'credStuffing'
+                  ? `PWD STEAL`
+                  : ev.kind === 'cacheExpire'
+                    ? 'TTL EXP'
+                    : ev.kind === 'latencySpike'
+                      ? `SLOW ×${ev.factor ?? 6}`
+                      : ev.kind === 'nodeCrash'
+                        ? 'CRASH'
+                        : `RETRY ×${ev.factor ?? 6}`;
             const severity: 'warn' | 'crit' =
-              ev.kind === 'nodeCrash' || ev.kind === 'retryStorm' || ev.kind === 'ddos'
+              ev.kind === 'nodeCrash' ||
+              ev.kind === 'retryStorm' ||
+              ev.kind === 'ddos' ||
+              ev.kind === 'credStuffing'
                 ? 'crit'
                 : 'warn';
             setActiveFaultEvents((prev) => [
               ...prev.slice(-3),
               {
                 id: i,
+                kind: ev.kind,
                 timeS: ev.timeS,
                 endsAtS: ev.timeS + (ev.durationS ?? 8),
                 nodeId,
@@ -358,6 +373,9 @@ export function IncidentView({
   const liveFaultEvents = activeFaultEvents.filter((ev) => sample.timeS <= ev.endsAtS + 2);
   for (const ev of liveFaultEvents) {
     incidentCallouts.set(ev.nodeId, { label: ev.tag, severity: ev.severity });
+    if (ev.kind === 'credStuffing' && !incidentCallouts.has('source')) {
+      incidentCallouts.set('source', { label: 'PWD STEAL', severity: 'crit' });
+    }
   }
   for (const n of sample.nodes) {
     if (n.status === 'crashed') {

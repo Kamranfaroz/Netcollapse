@@ -90,6 +90,8 @@ export function applyTimedEvent(engine: SimulationEngine, ev: ScenarioTimedEvent
     engine.injectNodeCrash(ev.nodeId, ev.durationS ?? 10);
   } else if (ev.kind === 'retryStorm') {
     engine.injectRetryStorm(ev.durationS ?? 15, ev.nodeId, ev.factor ?? 6);
+  } else if (ev.kind === 'credStuffing') {
+    engine.injectCredentialStuffing(ev.ratePerS ?? 180, ev.durationS ?? 20, ev.nodeId);
   }
 }
 

@@ -1,8 +1,8 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { playHoverSfx, playUiAckSfx, unlockSfx } from '../sfx';
 import { CustomSelect, type SelectOption } from './Controls';
 
-export type AppMode = 'sandbox' | 'custom' | 'incident' | 'replay';
+export type AppMode = 'sandbox' | 'custom' | 'learn' | 'incident' | 'replay';
 export type PresetKey =
   | 'ecommerce-checkout'
   | 'payment-gateway'
@@ -16,6 +16,20 @@ const PRESET_OPTIONS: readonly SelectOption<PresetKey>[] = [
   { value: 'university-portal', label: 'University Portal', meta: '8 nodes · auth + reg' },
   { value: 'payment-gateway', label: 'Payment Gateway', meta: '4 nodes · 3rd-party' },
   { value: 'read-heavy-catalog', label: 'Read-Heavy Catalog', meta: '4 nodes · cache-first' },
+];
+
+const MODE_OPTIONS: ReadonlyArray<{
+  mode: AppMode;
+  label: string;
+  shortLabel: string;
+  meta: string;
+  accent?: 'amber' | 'ok';
+}> = [
+  { mode: 'sandbox', label: 'Sandbox Lab', shortLabel: 'Sandbox', meta: 'Live chaos & defences' },
+  { mode: 'custom', label: '◆ Custom Architect', shortLabel: '◆ Custom', meta: 'Build, tune & arrange nodes', accent: 'amber' },
+  { mode: 'learn', label: '✦ Guided Tour', shortLabel: '✦ Learn', meta: 'Mascot teaches every part', accent: 'ok' },
+  { mode: 'incident', label: 'Incident Commander', shortLabel: 'Incident', meta: 'Scored outage quizzes' },
+  { mode: 'replay', label: 'Traffic Replay', shortLabel: 'Replay', meta: 'HAR / access-log forensics' },
 ];
 
 export interface TopBarProps {
@@ -69,17 +83,37 @@ export function TopBar({
 }: TopBarProps) {
   const conservationOk = conservationDelta === 0;
   const brandBadgeRef = useRef<HTMLSpanElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const activeModeMeta = MODE_OPTIONS.find((m) => m.mode === mode) ?? MODE_OPTIONS[0]!;
+  const isLiveMode = mode === 'sandbox' || mode === 'custom' || mode === 'learn';
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
 
   const handleGoHome = () => {
     unlockSfx();
     playUiAckSfx();
+    setMenuOpen(false);
     if (!reducedMotion && brandBadgeRef.current) {
       brandBadgeRef.current.animate(
-        [
-          { transform: 'scale(0.88)' },
-          { transform: 'scale(1.12)' },
-          { transform: 'scale(1)' },
-        ],
+        [{ transform: 'scale(0.88)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }],
         { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
       );
     }
@@ -109,38 +143,90 @@ export function TopBar({
           <span className="brand-underline" aria-hidden="true" />
         </button>
 
-        <button
-          type="button"
-          className={`sys-btn ${mode === 'sandbox' ? 'active' : ''}`}
-          onClick={() => onModeChange('sandbox')}
-        >
-          Sandbox
-        </button>
-        <button
-          type="button"
-          className={`sys-btn ${mode === 'incident' ? 'active' : ''}`}
-          onClick={() => onModeChange('incident')}
-        >
-          Incident
-        </button>
-        <button
-          type="button"
-          className={`sys-btn ${mode === 'replay' ? 'active' : ''}`}
-          onClick={() => onModeChange('replay')}
-        >
-          Replay
-        </button>
+        {/* Clean Mode & View Menu */}
+        <div ref={menuRef} className={`mode-menu ${menuOpen ? 'is-open' : ''}`}>
+          <button
+            type="button"
+            className={`mode-menu-trigger ${activeModeMeta.accent ? `accent-${activeModeMeta.accent}` : ''}`}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            <svg viewBox="0 0 14 12" width={12} height={10} aria-hidden="true">
+              <rect x={0} y={1} width={14} height={1.6} fill="currentColor" />
+              <rect x={0} y={5.2} width={14} height={1.6} fill="currentColor" />
+              <rect x={0} y={9.4} width={14} height={1.6} fill="currentColor" />
+            </svg>
+            <span>{activeModeMeta.shortLabel}</span>
+            <svg className="preset-dd-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" strokeWidth={1.5} strokeLinecap="square" />
+            </svg>
+          </button>
 
-        <span className="topbar-sep" aria-hidden="true" />
+          {menuOpen && (
+            <div className="mode-menu-pop" role="menu" aria-label="Modes and display settings">
+              <div className="mode-menu-sec">MODES</div>
+              {MODE_OPTIONS.map((item) => {
+                const isActive = mode === item.mode;
+                return (
+                  <button
+                    key={item.mode}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={isActive}
+                    className={`mode-menu-item ${isActive ? 'is-active' : ''} ${item.accent ? `accent-${item.accent}` : ''}`}
+                    onClick={() => {
+                      onModeChange(item.mode);
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <span className="mode-menu-item-title">{item.label}</span>
+                    <span className="mode-menu-item-meta">{item.meta}</span>
+                  </button>
+                );
+              })}
 
-        <button
-          type="button"
-          className={`sys-btn custom-tab ${mode === 'custom' ? 'active' : ''}`}
-          onClick={() => onModeChange('custom')}
-          title="Open editable Custom Architecture Builder"
-        >
-          ◆ Custom
-        </button>
+              <div className="mode-menu-divider" />
+              <div className="mode-menu-sec">DISPLAY &amp; AUDIO</div>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={showBubbles}
+                className="mode-menu-toggle"
+                onClick={onToggleBubbles}
+              >
+                <span>Node Bubbles</span>
+                <span className={`mode-menu-pill ${showBubbles ? 'is-on' : ''}`}>
+                  {showBubbles ? 'ON' : 'OFF'}
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={!reducedMotion}
+                className="mode-menu-toggle"
+                onClick={onToggleMotion}
+              >
+                <span>Motion FX</span>
+                <span className={`mode-menu-pill ${!reducedMotion ? 'is-on' : ''}`}>
+                  {!reducedMotion ? 'ON' : 'OFF'}
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={sfxOn}
+                className="mode-menu-toggle"
+                onClick={onToggleSfx}
+              >
+                <span>Sound FX</span>
+                <span className={`mode-menu-pill ${sfxOn ? 'is-on' : ''}`}>
+                  {sfxOn ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
 
         {mode === 'sandbox' && (
           <CustomSelect
@@ -156,9 +242,15 @@ export function TopBar({
             ARCHITECT · EDITABLE
           </span>
         )}
+
+        {mode === 'learn' && (
+          <span className="learn-mode-pill" title="Follow the Auditor across every component">
+            GUIDED TOUR
+          </span>
+        )}
       </div>
 
-      {(mode === 'sandbox' || mode === 'custom') && (
+      {isLiveMode && (
         <div className="topbar-group">
           <button
             type="button"
@@ -182,20 +274,24 @@ export function TopBar({
               {sp}×
             </button>
           ))}
-          <input
-            type="text"
-            className="sys-input tabular"
-            aria-label="PRNG Seed"
-            value={seed}
-            placeholder="seed"
-            onChange={(e) => onSeedChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') onReset();
-            }}
-          />
-          <button type="button" className="sys-btn" onClick={onReset} title="Reset (R)">
-            RESET
-          </button>
+          {mode !== 'learn' && (
+            <>
+              <input
+                type="text"
+                className="sys-input tabular"
+                aria-label="PRNG Seed"
+                value={seed}
+                placeholder="seed"
+                onChange={(e) => onSeedChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') onReset();
+                }}
+              />
+              <button type="button" className="sys-btn" onClick={onReset} title="Reset (R)">
+                RESET
+              </button>
+            </>
+          )}
           <span
             className="tabular"
             style={{
@@ -214,27 +310,11 @@ export function TopBar({
       <div className="topbar-group">
         <button
           type="button"
-          className={`sys-btn ${showBubbles ? 'active' : ''}`}
-          onClick={onToggleBubbles}
-          title="Toggle live diagnostic bubbles"
-        >
-          BUB
-        </button>
-        <button
-          type="button"
-          className={`sys-btn ${!reducedMotion ? 'active' : ''}`}
-          onClick={onToggleMotion}
-          title="Toggle motion"
-        >
-          FX
-        </button>
-        <button
-          type="button"
           className={`sys-btn ${sfxOn ? 'active' : ''}`}
           onClick={onToggleSfx}
           title="Toggle procedural sound effects"
         >
-          SFX
+          {sfxOn ? 'SFX' : 'MUTE'}
         </button>
         {!conservationOk && (
           <span

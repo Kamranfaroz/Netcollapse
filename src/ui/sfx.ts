@@ -440,3 +440,14 @@ export function playMemeNoSfx(): void {
   playTone(ctx, 'square', 294, 260, 0.13, 0.08, 0.24);
   playTone(ctx, 'square', 246, 210, 0.26, 0.12, 0.26);
 }
+
+/**
+ * Sharp 8-bit breach double-chirp when a password-stealer wave hits.
+ */
+export function playStealerAlertSfx(): void {
+  const ctx = getContext(true);
+  if (!ctx) return;
+  playTone(ctx, 'sawtooth', 620, 440, 0, 0.075, 0.28);
+  playTone(ctx, 'square', 880, 520, 0.085, 0.085, 0.24);
+  playNoiseBurst(ctx, 'bandpass', 2400, 4, 0, 0.07, 0.18);
+}

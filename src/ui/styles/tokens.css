@@ -256,6 +256,311 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+.learn-mode-pill {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  border: 1px solid rgba(76, 195, 138, 0.45);
+  color: var(--ok);
+  background: rgba(76, 195, 138, 0.08);
+  white-space: nowrap;
+}
+
+/* TopBar Mode & Display Menu */
+.mode-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mode-menu-trigger {
+  height: 28px;
+  padding: 0 9px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  color: var(--tx);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: transform 110ms var(--ease-out), border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+
+.mode-menu-trigger:active {
+  transform: scale(0.97);
+}
+
+.mode-menu-trigger.accent-amber {
+  border-color: rgba(212, 154, 58, 0.55);
+  color: #e8b85f;
+}
+
+.mode-menu-trigger.accent-ok {
+  border-color: rgba(76, 195, 138, 0.55);
+  color: var(--ok);
+}
+
+.mode-menu.is-open .mode-menu-trigger {
+  border-color: var(--ac-2);
+  background: var(--bg-3);
+}
+
+.mode-menu.is-open .preset-dd-chevron {
+  transform: rotate(180deg);
+  color: var(--ac-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mode-menu-trigger:hover {
+    border-color: var(--ac-2);
+    background: var(--bg-3);
+  }
+}
+
+.mode-menu-pop {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  width: 248px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  z-index: 80;
+  transform-origin: top left;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+@starting-style {
+  .mode-menu-pop {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+.mode-menu-sec {
+  padding: 4px 12px 3px;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+
+.mode-menu-item {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: transparent;
+  padding: 7px 12px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
+}
+
+.mode-menu-item-title {
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tx-2);
+}
+
+.mode-menu-item-meta {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--dim);
+}
+
+.mode-menu-item.is-active {
+  background: rgba(59, 99, 217, 0.12);
+  border-left-color: var(--ac-2);
+}
+
+.mode-menu-item.is-active .mode-menu-item-title {
+  color: var(--tx);
+  font-weight: 600;
+}
+
+.mode-menu-item.accent-amber.is-active {
+  background: rgba(212, 154, 58, 0.1);
+  border-left-color: #e8b85f;
+}
+
+.mode-menu-item.accent-amber.is-active .mode-menu-item-title {
+  color: #f6d38b;
+}
+
+.mode-menu-item.accent-ok.is-active {
+  background: rgba(76, 195, 138, 0.1);
+  border-left-color: var(--ok);
+}
+
+.mode-menu-item.accent-ok.is-active .mode-menu-item-title {
+  color: var(--ok);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mode-menu-item:hover:not(.is-active),
+  .mode-menu-toggle:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+}
+
+.mode-menu-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 5px 0;
+}
+
+.mode-menu-toggle {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--tx-2);
+  cursor: pointer;
+}
+
+.mode-menu-pill {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  padding: 1px 5px;
+  border: 1px solid var(--line-2);
+  color: var(--dim);
+}
+
+.mode-menu-pill.is-on {
+  border-color: rgba(76, 195, 138, 0.5);
+  color: var(--ok);
+  background: rgba(76, 195, 138, 0.08);
+}
+
+/* Guided Teaching Mode Dock & Stage Spotlight */
+.teach-dock {
+  background: var(--bg-deep);
+  border-top: 2px solid var(--ok);
+  padding: 16px 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px;
+  min-height: 0;
+}
+
+.teach-dock-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.teach-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.teach-step-idx {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ok);
+  border: 1px solid rgba(76, 195, 138, 0.45);
+  padding: 2px 6px;
+  background: rgba(76, 195, 138, 0.08);
+}
+
+.teach-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tx);
+}
+
+.teach-role {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  text-transform: uppercase;
+}
+
+.teach-copy {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--tx-2);
+  max-width: 78ch;
+}
+
+.teach-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.teach-dot {
+  appearance: none;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+.teach-dot.is-done {
+  background: rgba(76, 195, 138, 0.35);
+  border-color: rgba(76, 195, 138, 0.6);
+}
+
+.teach-dot.is-active {
+  background: var(--ok);
+  border-color: var(--ok);
+  transform: scale(1.2);
+}
+
+.teach-dock-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.teach-spotlight {
+  animation: teachPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes teachPulse {
+  0%, 100% { opacity: 0.85; stroke-dashoffset: 0; }
+  50% { opacity: 0.45; stroke-dashoffset: 10; }
+}
+
 .sys-btn {
   height: 28px;
   padding: 0 9px;

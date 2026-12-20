@@ -89,6 +89,8 @@ export interface StageCanvasProps {
   cacheCoalescing: boolean;
   /** Optional live per-node incident trigger callouts rendered above affected nodes. */
   incidentCallouts?: ReadonlyMap<string, { label: string; severity: 'warn' | 'crit' }>;
+  /** Optional node spotlighted during Guided Tour (Learn) mode. */
+  highlightNodeId?: string | null;
   /** Mutable packet queue drained smoothly by the stage's rAF loop. */
   pendingPacketsRef: React.MutableRefObject<VisualPacketEvent[]>;
   isPlaying: boolean;
@@ -114,6 +116,7 @@ export function StageCanvas({
   rateLimiterEnabled,
   cacheCoalescing,
   incidentCallouts,
+  highlightNodeId = null,
   pendingPacketsRef,
   isPlaying,
 }: StageCanvasProps) {
@@ -819,6 +822,26 @@ export function StageCanvas({
               </g>
             );
           })}
+
+        {/* Guided Tour Spotlight Ring */}
+        {highlightNodeId && layout.pos.get(highlightNodeId) && (
+          <g
+            transform={`translate(${layout.pos.get(highlightNodeId)!.x}, ${layout.pos.get(highlightNodeId)!.y})`}
+            pointerEvents="none"
+          >
+            <rect
+              className="teach-spotlight"
+              x={-48}
+              y={-44}
+              width={96}
+              height={96}
+              fill="rgba(76, 195, 138, 0.06)"
+              stroke="#4cc38a"
+              strokeWidth={1.6}
+              strokeDasharray="6 4"
+            />
+          </g>
+        )}
 
         {/* Source Emitter Mascot */}
         <NodeCharacter

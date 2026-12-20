@@ -680,6 +680,62 @@ export class SimulationEngine {
   }
 
   /**
+   * Simulates a credential-stuffing / password-stealer attack: injects malicious
+   * login attempts at the edge while amplifying auth/hash CPU cost (3.5x) on target node.
+   */
+  public injectCredentialStuffing(
+    ratePerS: number,
+    durationS: number,
+    targetNodeId?: string,
+  ): number {
+    assertPositiveArg('ratePerS', ratePerS);
+    assertPositiveArg('durationS', durationS);
+    const resolvedTarget =
+      targetNodeId ??
+      this.config.pipeline?.tlsId ??
+      this.config.pipeline?.apiNodeIds[0] ??
+      this.config.primaryNodeId ??
+      this.config.nodes[0]!.id;
+    const node = this.nodes.get(resolvedTarget);
+    if (!node) {
+      throw new SimConfigError('nodeId', `Unknown node "${resolvedTarget}"`);
+    }
+    const faultId = this.nextFaultId++;
+    this.ddosExtraRates.set(faultId, ratePerS);
+    node.latencyMultipliers.set(faultId, 3.5);
+    this.recomputeNodeLatencyFactor(node);
+    this.activeFaults.set(faultId, {
+      id: faultId,
+      kind: 'cred-stuffing',
+      nodeId: resolvedTarget,
+      startedAtS: this.nowS,
+      endsAtS: this.nowS + durationS,
+      magnitude: ratePerS,
+    });
+    this.rescheduleMaliciousArrival();
+    this.logEvent(
+      'injection',
+      'critical',
+      `Password stealer / credential stuffing: +${ratePerS.toFixed(0)} rps, ${node.config.label ?? resolvedTarget} ×3.5`,
+      resolvedTarget,
+    );
+    this.schedule(this.nowS + durationS, () => {
+      if (!this.activeFaults.delete(faultId)) return;
+      this.ddosExtraRates.delete(faultId);
+      node.latencyMultipliers.delete(faultId);
+      this.recomputeNodeLatencyFactor(node);
+      this.rescheduleMaliciousArrival();
+      this.logEvent(
+        'injection',
+        'info',
+        `Password stealer wave ended (+${ratePerS.toFixed(0)} rps)`,
+        resolvedTarget,
+      );
+    });
+    return faultId;
+  }
+
+  /**
    * Immediately clears all active DDoS floods, latency spikes/boosts, crashes, and retry storms.
    */
   public clearAllFaults(): void {
