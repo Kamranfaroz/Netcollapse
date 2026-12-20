@@ -337,6 +337,43 @@ const PAY_CLOUD = [
   '..ooo..ooo..ooo.',
 ];
 
+// Encryption / TLS padlock sentinel
+const ENC_SHACKLE = [
+  '..oooooo..',
+  '.ohhhhhoo.',
+  'oh......ho',
+  'oh......ho',
+  'ob......bo',
+];
+const ENC_BODY = [
+  'oooooooooooo',
+  'ohhhhhhhhhho',
+  'ohbbbbbbbbho',
+  'obssssssssbo',
+  'obssssssssbo',
+  'obssssssssbo',
+  'obbbbaabbbbo',
+  'obbbbaabbbbo',
+  'oddddddddddo',
+  '.oooooooooo.',
+];
+
+// Server / Broker rack tower
+const SRV_TOWER = [
+  'oooooooooooo',
+  'ohhhhhhhhhho',
+  'obssssssssbo',
+  'obssssssssbo',
+  'odbbbbbbbbdo',
+  'obbaaaabbbbo',
+  'oddddddddddo',
+  'obbaaaabbbbo',
+  'oddddddddddo',
+  'obbbbbbbbbbo',
+  'oddddddddddo',
+  '.oo......oo.',
+];
+
 export interface NodeCharacterProps {
   x: number;
   y: number;
@@ -503,6 +540,26 @@ export function NodeCharacter({
             { duration: 380, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
           );
           break;
+        case 'encryption':
+          rig.animate(
+            [
+              { transform: 'translateY(-2.4px) scale(1.04)' },
+              { transform: 'translateY(0.8px) scale(0.97)' },
+              { transform: 'translateY(0) scale(1)' },
+            ],
+            { duration: 340, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+          );
+          break;
+        case 'server':
+          rig.animate(
+            [
+              { transform: 'translateY(1px)' },
+              { transform: 'translateY(-2.2px)' },
+              { transform: 'translateY(0)' },
+            ],
+            { duration: 300, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+          );
+          break;
         case 'lb':
           rig.animate(
             [{ transform: 'translateY(-1.6px) scale(1.06)' }, { transform: 'translateY(0) scale(1)' }],
@@ -569,7 +626,18 @@ export function NodeCharacter({
   };
 
   const busyLeds = node ? Math.min(4, Math.ceil((node.busy / Math.max(1, node.workers)) * 4)) : 0;
-  const qHeight = node && !visual.broken ? Math.max(node.queueLength > 0 ? 1 : 0, Math.round(node.queueFill * 6)) : 0;
+  const individualLoad =
+    node && !visual.broken
+      ? Math.min(1, Math.max(node.busyFraction, node.queueFill))
+      : 0;
+  const apiLoadColor =
+    individualLoad >= 0.75
+      ? '#ff2e4c'
+      : individualLoad >= 0.45
+        ? '#f59e0b'
+        : '#4cc38a';
+  const apiBarHeight = Math.max(individualLoad > 0.02 ? 1 : 0, Math.round(individualLoad * 6));
+  const apiBarWidth = Math.max(individualLoad > 0.02 ? 1 : 0, Math.round(individualLoad * 14));
   const ttlRatio =
     node?.cacheTtlRemainingS !== undefined && node.cacheTtlS
       ? Math.max(0, Math.min(1, node.cacheTtlRemainingS / node.cacheTtlS))
@@ -587,7 +655,11 @@ export function NodeCharacter({
         ? { x: 6, y: 2, w: 16, h: 20 }
         : kind === 'waf'
           ? { x: 5, y: 4, w: 19, h: 15 }
-          : kind === 'lb'
+          : kind === 'encryption'
+            ? { x: 7, y: 3, w: 14, h: 16 }
+            : kind === 'server'
+              ? { x: 7, y: 5, w: 14, h: 14 }
+              : kind === 'lb'
             ? { x: 3, y: 4, w: 22, h: 15 }
             : kind === 'api'
               ? { x: 5, y: 3, w: 17, h: 14 }
@@ -758,9 +830,7 @@ export function NodeCharacter({
                       height={1}
                       fill={
                         !visual.broken && idx < busyLeds
-                          ? visual.tier === 'critical'
-                            ? '#fde047'
-                            : '#facc15'
+                          ? apiLoadColor
                           : '#1f2430'
                       }
                     />
@@ -771,9 +841,44 @@ export function NodeCharacter({
                     </g>
                   </g>
                   <PixelLayer rows={API_GAUGE} ox={24} oy={6} />
-                  {qHeight > 0 && (
-                    <rect x={25} y={13 - qHeight} width={1} height={qHeight} className="px-a" />
+                  {apiBarHeight > 0 && (
+                    <rect x={25} y={13 - apiBarHeight} width={1} height={apiBarHeight} fill={apiLoadColor} />
                   )}
+                  {/* Slim individual API load bar beneath pod base */}
+                  <rect x={6} y={18.2} width={14} height={1.4} fill="#141824" />
+                  {apiBarWidth > 0 && (
+                    <rect x={6} y={18.2} width={apiBarWidth} height={1.4} fill={apiLoadColor} />
+                  )}
+                </g>
+              )}
+
+              {kind === 'encryption' && (
+                <g className="anim-enc">
+                  <g className="enc-shackle">
+                    <PixelLayer rows={ENC_SHACKLE} ox={9} oy={3} />
+                  </g>
+                  <PixelLayer rows={ENC_BODY} ox={8} oy={8} />
+                  <PixelEyes cx={14} cy={11} mode="narrow" expr={eyeExpr} />
+                  <rect className="enc-led px-a" x={13} y={15} width={2} height={1} />
+                </g>
+              )}
+
+              {kind === 'server' && (
+                <g className="anim-srv">
+                  <PixelLayer rows={SRV_TOWER} ox={8} oy={6} />
+                  <PixelEyes cx={14} cy={8} mode="mini" expr={eyeExpr} />
+                  {[0, 1, 2, 3].map((idx) => (
+                    <rect
+                      key={idx}
+                      x={10 + idx * 2}
+                      y={11}
+                      width={1}
+                      height={1}
+                      fill={!visual.broken && idx < busyLeds ? '#f97316' : '#1f2430'}
+                    />
+                  ))}
+                  <rect className="srv-led px-a" x={17} y={13} width={1} height={1} />
+                  <rect className="srv-led-2 px-h" x={17} y={15} width={1} height={1} />
                 </g>
               )}
 

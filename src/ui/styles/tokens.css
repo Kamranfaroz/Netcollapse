@@ -2719,7 +2719,7 @@ body.reduced-motion * {
   position: fixed;
   top: 0;
   left: 0;
-  margin: -6px 0 0 -12px;
+  margin: -7px 0 0 -17px;
   pointer-events: none;
   z-index: 60;
   will-change: transform;
@@ -2737,41 +2737,90 @@ body.reduced-motion * {
 
 .boom-ring {
   position: absolute;
-  left: -34px;
-  top: -34px;
-  width: 68px;
-  height: 68px;
-  border: 2px solid #f59e0b;
-  animation: boomRing 400ms var(--ease-out) forwards;
+  left: -48px;
+  top: -48px;
+  width: 96px;
+  height: 96px;
+  border: 3px solid #f59e0b;
+  animation: boomRing 620ms var(--ease-out) forwards;
+}
+
+.boom-ring.r2 {
+  border-color: #ff2e4c;
+  animation-delay: 80ms;
+  animation-duration: 580ms;
 }
 
 .boom-core {
   position: absolute;
-  left: -16px;
-  top: -16px;
-  width: 32px;
-  height: 32px;
+  left: -26px;
+  top: -26px;
+  width: 52px;
+  height: 52px;
   background: #ff6b4a;
-  box-shadow: inset 0 0 0 6px #fff3b0;
-  animation: boomCore 360ms var(--ease-out) forwards;
+  box-shadow: inset 0 0 0 10px #fff3b0;
+  animation: boomCore 560ms var(--ease-out) forwards;
 }
 
 .boom-spark {
   position: absolute;
-  left: -3px;
-  top: -3px;
-  width: 6px;
-  height: 6px;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
   background: #fde047;
-  animation: boomSpark 400ms var(--ease-out) forwards;
+  animation: boomSpark 640ms var(--ease-out) forwards;
 }
 
-.boom-spark.s1 { --sx: -36px; --sy: -28px; }
-.boom-spark.s2 { --sx: 38px; --sy: -24px; }
-.boom-spark.s3 { --sx: -42px; --sy: 16px; background: #e04f5f; }
-.boom-spark.s4 { --sx: 40px; --sy: 20px; background: #e04f5f; }
-.boom-spark.s5 { --sx: 0px; --sy: -44px; background: #fff3b0; }
-.boom-spark.s6 { --sx: -6px; --sy: 38px; }
+.boom-spark.s1 { --sx: -62px; --sy: -46px; }
+.boom-spark.s2 { --sx: 64px; --sy: -42px; }
+.boom-spark.s3 { --sx: -70px; --sy: 26px; background: #e04f5f; }
+.boom-spark.s4 { --sx: 68px; --sy: 32px; background: #e04f5f; }
+.boom-spark.s5 { --sx: 0px; --sy: -72px; background: #fff3b0; }
+.boom-spark.s6 { --sx: -8px; --sy: 66px; }
+.boom-spark.s7 { --sx: -48px; --sy: -60px; background: #f59e0b; }
+.boom-spark.s8 { --sx: 50px; --sy: -58px; background: #f59e0b; }
+.boom-spark.s9 { --sx: -54px; --sy: 52px; background: #fff3b0; }
+.boom-spark.s10 { --sx: 52px; --sy: 54px; background: #fde047; }
+
+.quiz-finger-wag {
+  position: absolute;
+  left: -18px;
+  bottom: 26px;
+  z-index: 6;
+  pointer-events: none;
+  transform-origin: bottom center;
+  animation: quizFingerWag 240ms ease-in-out infinite;
+}
+
+@keyframes quizFingerWag {
+  0%, 100% { transform: rotate(-22deg); }
+  50% { transform: rotate(22deg); }
+}
+
+/* Encryption & Server sprite idle animations */
+.enc-shackle {
+  transform-origin: 14px 8px;
+  animation: encPulse 2.6s ease-in-out infinite;
+}
+
+.srv-led {
+  animation: srvBlink 0.7s steps(2) infinite;
+}
+
+.srv-led-2 {
+  animation: srvBlink 0.95s steps(2) infinite 0.35s;
+}
+
+@keyframes encPulse {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.5px); }
+}
+
+@keyframes srvBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.25; }
+}
 
 @keyframes boomRing {
   from { opacity: 1; transform: scale(0.35); }
@@ -3059,6 +3108,12 @@ body.reduced-motion * {
   width: 96px;
   height: 104px;
   transform-style: preserve-3d;
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.quiz-agent-anchor.is-dragging .quiz-meme-pair {
+  cursor: grabbing;
 }
 
 .quiz-meme-intern {

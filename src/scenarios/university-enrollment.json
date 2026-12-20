@@ -1,0 +1,113 @@
+{
+  "id": "university-enrollment",
+  "title": "Course Enrollment Crush",
+  "subtitle": "Scraper bots & catalog cache stampede",
+  "briefing": "9:00 AM add/drop registration opens at the university portal. Automated seat-sniper bots flood login and enrollment endpoints while the course catalog cache expires under load. Filter bots at the WAF and protect the DB and Registration Server.",
+  "preset": "university-portal",
+  "durationS": 60,
+  "baselineP95Ms": 145,
+  "revenuePerRequest": 12,
+  "arrivals": [
+    { "startS": 0, "ratePerS": 42, "maliciousRatePerS": 0 },
+    { "startS": 8, "ratePerS": 52, "maliciousRatePerS": 240 },
+    { "startS": 46, "ratePerS": 42, "maliciousRatePerS": 0 }
+  ],
+  "initialDefences": {
+    "retry": { "policy": "blind", "maxRetries": 2, "baseS": 0.1 }
+  },
+  "timedEvents": [
+    {
+      "timeS": 10,
+      "kind": "cacheExpire",
+      "description": "Course catalog cache TTL expires at 9:00 AM open"
+    },
+    {
+      "timeS": 11,
+      "kind": "latencySpike",
+      "nodeId": "db",
+      "factor": 5,
+      "durationS": 16,
+      "description": "Lock contention on course seat counts slows DB ×5"
+    }
+  ],
+  "trigger": {
+    "kind": "errorRate",
+    "value": 0.12,
+    "minTimeS": 10
+  },
+  "immediateChoices": [
+    {
+      "id": "waf-plus-rl",
+      "label": "Enable WAF Bot Filter + Rate Limit",
+      "summary": "Drop seat-sniper bots at the perimeter and cap burst pressure so legitimate students enroll.",
+      "effects": {
+        "waf": { "enabled": true, "detectRate": 0.94 },
+        "rateLimiter": { "enabled": true, "ratePerS": 110, "burst": 40 },
+        "retry": { "policy": "none", "maxRetries": 0, "baseS": 0 }
+      }
+    },
+    {
+      "id": "scale-uni-api",
+      "label": "Scale API Fleet (2 → 6)",
+      "summary": "Add extra web servers while letting every bot query hit Auth TLS, Reg Server, and DB.",
+      "effects": {
+        "scaleApiTo": 6
+      }
+    },
+    {
+      "id": "kill-uni",
+      "label": "Kill Switch: Freeze Enrollment",
+      "summary": "Clamp all traffic to 1 rps and lock out every student.",
+      "effects": {
+        "dropAllTraffic": true
+      }
+    }
+  ],
+  "permanentChoices": [
+    {
+      "id": "uni-hardened",
+      "label": "WAF + Coalescing + DB Breaker",
+      "summary": "Keep bot filtering active, collapse catalog stampedes, and guard the DB with backoff.",
+      "effects": {
+        "waf": { "enabled": true, "detectRate": 0.95 },
+        "cacheCoalescing": true,
+        "retry": { "policy": "backoff", "maxRetries": 2, "baseS": 0.12 },
+        "circuitBreaker": {
+          "enabled": true,
+          "targetNodeId": "db",
+          "windowS": 4,
+          "errorRate": 0.4,
+          "minRequests": 8,
+          "openS": 5,
+          "probes": 3
+        }
+      }
+    },
+    {
+      "id": "uni-blind-retries",
+      "label": "Aggressive Blind Retries (×4)",
+      "summary": "Force every timed-out student browser to hammer registration 4 times immediately.",
+      "effects": {
+        "retry": { "policy": "blind", "maxRetries": 4, "baseS": 0.05 }
+      }
+    },
+    {
+      "id": "uni-autoscaler-only",
+      "label": "Auto-Scaler Only",
+      "summary": "Let API nodes spin up later without blocking scrapers or coalescing cache.",
+      "effects": {
+        "autoScaler": {
+          "enabled": true,
+          "minNodes": 2,
+          "maxNodes": 6,
+          "upAbove": 0.65,
+          "downBelow": 0.2,
+          "upHoldS": 4,
+          "downHoldS": 15,
+          "spinUpS": 3,
+          "cooldownS": 6
+        }
+      }
+    }
+  ]
+}

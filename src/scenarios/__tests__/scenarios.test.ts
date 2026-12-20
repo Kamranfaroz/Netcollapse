@@ -11,7 +11,7 @@ import {
 
 describe('Scenario Schema Validation', () => {
   it('validates all bundled scenarios cleanly', () => {
-    expect(SCENARIOS.length).toBe(3);
+    expect(SCENARIOS.length).toBe(5);
     for (const s of SCENARIOS) {
       expect(validateScenario(s).id).toBe(s.id);
     }
@@ -140,6 +140,70 @@ describe('Incident Commander 25-Seed Balance Proof', () => {
       `[flaky-payment-api] 25-seed avg good=${(sumGood / 25).toFixed(1)} bad=${(sumBad / 25).toFixed(1)} wins=${goodWins}/25\n  good[0]: ${sampleG}\n  bad[0]:  ${sampleB}`,
     );
     expect(goodWins).toBe(25);
+  });
+
+  it('messaging-storm: limiter + broker breaker + backoff strictly beats scale/blind retries across 25 seeds', () => {
+    const scenario = SCENARIOS.find((s) => s.id === 'messaging-storm')!;
+    const goodImm = scenario.immediateChoices.find((c) => c.id === 'broker-rl-noburst')!;
+    const badImm = scenario.immediateChoices.find((c) => c.id === 'scale-chat-api')!;
+    const goodPerm = scenario.permanentChoices.find((c) => c.id === 'broker-cb-backoff')!;
+    const badPerm = scenario.permanentChoices.find((c) => c.id === 'chat-blind-retries')!;
+
+    let goodWins = 0;
+    let sumGood = 0;
+    let sumBad = 0;
+    let sampleG = '';
+    let sampleB = '';
+    for (let i = 0; i < SEEDS.length; i += 1) {
+      const seed = SEEDS[i]!;
+      const g = evaluateIncident(scenario, seed, goodImm, goodPerm);
+      const b = evaluateIncident(scenario, seed, badImm, badPerm);
+      sumGood += g.compositeScore;
+      sumBad += b.compositeScore;
+      if (g.compositeScore > b.compositeScore) goodWins += 1;
+      if (i === 0) {
+        sampleG = `avail=${(g.actual.availability * 100).toFixed(1)}% slo=${(g.actual.sloCompliance * 100).toFixed(0)}% revLoss=$${g.actual.revenueLoss.toFixed(0)} rec=${g.actual.timeToRecoverS ?? 'never'} grade=${g.hardeningGrade}`;
+        sampleB = `avail=${(b.actual.availability * 100).toFixed(1)}% slo=${(b.actual.sloCompliance * 100).toFixed(0)}% revLoss=$${b.actual.revenueLoss.toFixed(0)} rec=${b.actual.timeToRecoverS ?? 'never'} grade=${b.hardeningGrade}`;
+      }
+    }
+
+    console.log(
+      `[messaging-storm] 25-seed avg good=${(sumGood / 25).toFixed(1)} bad=${(sumBad / 25).toFixed(1)} wins=${goodWins}/25\n  good[0]: ${sampleG}\n  bad[0]:  ${sampleB}`,
+    );
+    expect(sumGood / 25).toBeGreaterThan(sumBad / 25);
+    expect(goodWins).toBeGreaterThanOrEqual(20);
+  });
+
+  it('university-enrollment: WAF + limiter + coalescing strictly beats blind scale/retries across 25 seeds', () => {
+    const scenario = SCENARIOS.find((s) => s.id === 'university-enrollment')!;
+    const goodImm = scenario.immediateChoices.find((c) => c.id === 'waf-plus-rl')!;
+    const badImm = scenario.immediateChoices.find((c) => c.id === 'scale-uni-api')!;
+    const goodPerm = scenario.permanentChoices.find((c) => c.id === 'uni-hardened')!;
+    const badPerm = scenario.permanentChoices.find((c) => c.id === 'uni-blind-retries')!;
+
+    let goodWins = 0;
+    let sumGood = 0;
+    let sumBad = 0;
+    let sampleG = '';
+    let sampleB = '';
+    for (let i = 0; i < SEEDS.length; i += 1) {
+      const seed = SEEDS[i]!;
+      const g = evaluateIncident(scenario, seed, goodImm, goodPerm);
+      const b = evaluateIncident(scenario, seed, badImm, badPerm);
+      sumGood += g.compositeScore;
+      sumBad += b.compositeScore;
+      if (g.compositeScore > b.compositeScore) goodWins += 1;
+      if (i === 0) {
+        sampleG = `avail=${(g.actual.availability * 100).toFixed(1)}% slo=${(g.actual.sloCompliance * 100).toFixed(0)}% revLoss=$${g.actual.revenueLoss.toFixed(0)} rec=${g.actual.timeToRecoverS ?? 'never'} grade=${g.hardeningGrade}`;
+        sampleB = `avail=${(b.actual.availability * 100).toFixed(1)}% slo=${(b.actual.sloCompliance * 100).toFixed(0)}% revLoss=$${b.actual.revenueLoss.toFixed(0)} rec=${b.actual.timeToRecoverS ?? 'never'} grade=${b.hardeningGrade}`;
+      }
+    }
+
+    console.log(
+      `[university-enrollment] 25-seed avg good=${(sumGood / 25).toFixed(1)} bad=${(sumBad / 25).toFixed(1)} wins=${goodWins}/25\n  good[0]: ${sampleG}\n  bad[0]:  ${sampleB}`,
+    );
+    expect(sumGood / 25).toBeGreaterThan(sumBad / 25);
+    expect(goodWins).toBeGreaterThanOrEqual(22);
   });
 
   it('produces bitwise-identical deterministic Markdown and JSON post-mortems', () => {

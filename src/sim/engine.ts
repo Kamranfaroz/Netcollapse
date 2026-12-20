@@ -926,8 +926,18 @@ export class SimulationEngine {
 
     const afterWaf = () => {
       if (attempt.settled) return;
+      // 2b. Optional TLS / Encryption hop
+      if (p.tlsId) {
+        this.runEdgeHop(attempt, p.wafId ?? p.dnsId ?? 'source', p.tlsId, afterTls);
+      } else {
+        afterTls();
+      }
+    };
+
+    const afterTls = () => {
+      if (attempt.settled) return;
       // 3. Edge Token Bucket rate limiter
-      const fromNode = p.wafId ?? p.dnsId ?? 'source';
+      const fromNode = p.tlsId ?? p.wafId ?? p.dnsId ?? 'source';
       const nextNode = p.lbId ?? this.apiNodeIds[0] ?? 'api-1';
       if (this.tokenBucket && this.defences.rateLimiter?.enabled) {
         if (!this.tokenBucket.tryConsume(this.nowS)) {
@@ -1081,10 +1091,12 @@ export class SimulationEngine {
     const callCache =
       (p.cacheId !== undefined || p.dbId !== undefined) &&
       this.rng.chance(p.cacheCallProb ?? 1.0);
+    const callServer =
+      p.serverId !== undefined && this.rng.chance(p.serverCallProb ?? 0.6);
     const callExternal =
       p.externalId !== undefined && this.rng.chance(p.externalCallProb ?? 0);
 
-    const afterCacheDb = () => {
+    const afterServer = () => {
       if (attempt.settled || attempt.aborted) return;
       if (callExternal && p.externalId) {
         this.callDownstreamNode(
@@ -1096,6 +1108,21 @@ export class SimulationEngine {
         );
       } else {
         this.completeApiAttempt(attempt, apiNode, enterS, 'success');
+      }
+    };
+
+    const afterCacheDb = () => {
+      if (attempt.settled || attempt.aborted) return;
+      if (callServer && p.serverId) {
+        this.callDownstreamNode(
+          attempt,
+          apiNode.config.id,
+          p.serverId,
+          afterServer,
+          (err) => this.completeApiAttempt(attempt, apiNode, enterS, err),
+        );
+      } else {
+        afterServer();
       }
     };
 

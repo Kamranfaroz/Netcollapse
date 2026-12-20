@@ -5,13 +5,15 @@ import {
   playJudgeTapSfx,
   playJudgeWarpSfx,
   playMemeLoomSfx,
+  playMemeNoSfx,
   playPixelSpeechBlip,
   playPortalJumpSfx,
   playRpgBoomSfx,
+  playRpgChargeSfx,
   playRpgLaunchSfx,
 } from '../sfx';
 import type { StressTier } from '../stress';
-import type { AppMode } from './TopBar';
+import type { AppMode, PresetKey } from './TopBar';
 
 type AnimVariant =
   | 'warp'
@@ -164,6 +166,24 @@ const CRASH_LINES = [
   '{node} just flatlined. Did you push prod?',
   'Zero sympathy for {node}.',
   'Crash confirmed on {node}. Nice work.',
+] as const;
+
+const PRESET_LINES: Partial<Record<PresetKey, readonly string[]>> = {
+  'messaging-app': [
+    'Encrypted chat surge! Watch TLS Crypto.',
+    'Do not let the Msg Broker stall.',
+  ],
+  'university-portal': [
+    '9 AM course registration? Brace yourself.',
+    'Seat-sniper bots incoming on Auth TLS.',
+  ],
+};
+
+const REFUSAL_LINES = [
+  'Ah-ah-ah. No RPGs here.',
+  'Nope. Put the launcher down.',
+  'Nice try. Incident mode is read-only.',
+  'Uh-uh. Not blowing up this screen.',
 ] as const;
 
 const INTERN_LEAK_LINES = [
@@ -509,13 +529,18 @@ function AuditorSprite({
         )}
 
         {showRpg && (
-          <g>
-            {/* Pixel RPG launcher resting across shoulder */}
-            <rect x={0} y={13} width={14} height={4} fill="#090b0f" />
-            <rect x={1} y={14} width={12} height={2} fill="#4b5a42" />
-            <rect x={0} y={12} width={2} height={6} fill="#2c3242" />
-            <rect x={12} y={13} width={3} height={4} fill="#7d4a3a" />
-            <rect x={0} y={14} width={2} height={2} fill="#f59e0b" />
+          <g transform="translate(-4, -1)">
+            {/* Oversized dramatic pixel RPG launcher */}
+            <rect x={-3} y={11} width={20} height={6} fill="#090b0f" />
+            <rect x={-2} y={12} width={18} height={4} fill="#3f4d36" />
+            <rect x={-2} y={12} width={18} height={1} fill="#667d57" />
+            <rect x={-4} y={10} width={3} height={8} fill="#232836" />
+            <rect x={15} y={11} width={4} height={6} fill="#b83244" />
+            <rect x={17} y={12} width={3} height={4} fill="#e04f5f" />
+            <rect x={19} y={13} width={2} height={2} fill="#fde047" />
+            <rect x={5} y={16} width={3} height={3} fill="#2a2f3d" />
+            <rect x={10} y={16} width={2} height={3} fill="#2a2f3d" />
+            <rect x={-4} y={13} width={2} height={2} fill="#f59e0b" />
           </g>
         )}
       </svg>
@@ -597,6 +622,7 @@ function InternSprite({ panicked, covered }: { panicked: boolean; covered: boole
 
 export interface QuizMascotAgentProps {
   mode: AppMode;
+  preset?: PresetKey;
   systemTier: StressTier;
   hotNode?: HotNodeInfo | null;
   selectedNodeId?: string | null;
@@ -609,6 +635,7 @@ export interface QuizMascotAgentProps {
 
 export function QuizMascotAgent({
   mode,
+  preset,
   systemTier,
   hotNode = null,
   selectedNodeId = null,
@@ -633,6 +660,7 @@ export function QuizMascotAgent({
   const [isHovered, setIsHovered] = useState(false);
   const [portalPhase, setPortalPhase] = useState<PortalPhase>('none');
   const [firingRpg, setFiringRpg] = useState(false);
+  const [fingerWag, setFingerWag] = useState(false);
   const [rocketState, setRocketState] = useState<{ x: number; y: number; angle: number } | null>(
     null,
   );
@@ -673,7 +701,9 @@ export function QuizMascotAgent({
   const hoverClearTimerRef = useRef<number | null>(null);
   const portalTimersRef = useRef<number[]>([]);
   const rpgRafRef = useRef<number | null>(null);
+  const rpgChargeTimerRef = useRef<number | null>(null);
   const boomTimerRef = useRef<number | null>(null);
+  const fingerTimerRef = useRef<number | null>(null);
   const suppressTapRef = useRef(false);
   const dragRef = useRef<{
     startX: number;
@@ -942,7 +972,9 @@ export function QuizMascotAgent({
       if (speechIntervalRef.current !== null) window.clearInterval(speechIntervalRef.current);
       if (hoverClearTimerRef.current !== null) window.clearTimeout(hoverClearTimerRef.current);
       if (rpgRafRef.current !== null) window.cancelAnimationFrame(rpgRafRef.current);
+      if (rpgChargeTimerRef.current !== null) window.clearTimeout(rpgChargeTimerRef.current);
       if (boomTimerRef.current !== null) window.clearTimeout(boomTimerRef.current);
+      if (fingerTimerRef.current !== null) window.clearTimeout(fingerTimerRef.current);
     };
   }, [startAuditorCycle, clearScheduled, clearPortalTimers]);
 
@@ -997,12 +1029,17 @@ export function QuizMascotAgent({
     return () => window.clearTimeout(t);
   }, [mode, selectedNodeId, quizActive, isDragging, portalHopTo]);
 
-  // React to mode switches with a line
+  // React to mode or preset switches with a contextual line
   useEffect(() => {
     if (sceneRef.current === 'auditor-idle' && !rpgBusyRef.current) {
-      say(pick(INTRO_LINES[mode]), 'auditor', 3000);
+      const presetLines = preset ? PRESET_LINES[preset] : undefined;
+      if (mode === 'sandbox' && presetLines) {
+        say(pick(presetLines), 'auditor', 3200);
+      } else {
+        say(pick(INTRO_LINES[mode]), 'auditor', 3000);
+      }
     }
-  }, [mode, pick, say]);
+  }, [mode, preset, pick, say]);
 
   // React to quiz choice clicks
   useEffect(() => {
@@ -1092,7 +1129,13 @@ export function QuizMascotAgent({
     if (!controlsOpen) return;
     const onDown = (e: PointerEvent) => {
       const target = e.target as Element | null;
-      if (target?.closest('.quiz-ctrl-pill') || target?.closest('.quiz-auditor')) return;
+      if (
+        target?.closest('.quiz-ctrl-pill') ||
+        target?.closest('.quiz-auditor') ||
+        target?.closest('.quiz-meme-pair')
+      ) {
+        return;
+      }
       setControlsOpen(false);
     };
     window.addEventListener('pointerdown', onDown);
@@ -1144,7 +1187,7 @@ export function QuizMascotAgent({
     };
   }, [portalHopTo]);
 
-  const handleActorPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+  const handleActorPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return;
     suppressTapRef.current = false;
     dragRef.current = {
@@ -1157,7 +1200,7 @@ export function QuizMascotAgent({
     };
   };
 
-  const handleHover = (e: React.PointerEvent<HTMLButtonElement>) => {
+  const handleHover = (e: React.PointerEvent<HTMLElement>) => {
     if (e.pointerType !== 'mouse' || isDragging) return;
     setIsHovered(true);
     const cur = sceneRef.current;
@@ -1190,16 +1233,34 @@ export function QuizMascotAgent({
     }
   };
 
-  // BOOM: launch a pixel RPG rocket at a live component and crash it for 10s!
+  const triggerFingerWag = (msg?: string) => {
+    setControlsOpen(false);
+    setFingerWag(true);
+    setGaze('squint');
+    playMemeNoSfx();
+    say(msg ?? pick(REFUSAL_LINES), 'auditor', 2600);
+    if (fingerTimerRef.current !== null) window.clearTimeout(fingerTimerRef.current);
+    fingerTimerRef.current = window.setTimeout(() => {
+      setFingerWag(false);
+      setGaze('user');
+    }, 1400);
+  };
+
+  // BOOM: dramatic charge wind-up + oversized pixel RPG + huge explosion + screen shake!
   const handleBoom = () => {
     if (rpgBusyRef.current) return;
+    if (!canBoom) {
+      triggerFingerWag();
+      return;
+    }
+
     const allTargets = Array.from(
       document.querySelectorAll<SVGGElement>('.stage-svg [data-node-id]'),
     );
     const healthy = allTargets.filter((el) => el.getAttribute('data-status') === 'ok');
     const pool = healthy.length > 0 ? healthy : allTargets;
     if (pool.length === 0) {
-      say('No targets in range.', 'auditor', 2000);
+      triggerFingerWag('No targets in range.');
       return;
     }
 
@@ -1207,31 +1268,15 @@ export function QuizMascotAgent({
     const targetId = targetEl.getAttribute('data-node-id');
     if (!targetId) return;
     const targetLabel = (targetEl.getAttribute('aria-label') ?? targetId).split(' (')[0] ?? targetId;
-    const tRect = targetEl.getBoundingClientRect();
-    const tx = tRect.left + tRect.width / 2;
-    const ty = tRect.top + tRect.height / 2;
-    const sx = posRef.current.x + DOCK_W / 2;
-    const sy = posRef.current.y + 42;
 
     rpgBusyRef.current = true;
     setControlsOpen(false);
     setFiringRpg(true);
     setGaze('squint');
-    playRpgLaunchSfx();
-    say(`Target locked: ${targetLabel}!`, 'auditor', 2400);
+    playRpgChargeSfx();
+    say(`Locking warhead on ${targetLabel}...`, 'auditor', 2600);
 
-    if (!reducedRef.current && auditorBtnRef.current) {
-      auditorBtnRef.current.animate(
-        [
-          { transform: 'translateX(0) rotate(0deg)' },
-          { transform: 'translateX(6px) rotate(6deg)' },
-          { transform: 'translateX(0) rotate(0deg)' },
-        ],
-        { duration: 260, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
-      );
-    }
-
-    const detonate = () => {
+    const detonate = (tx: number, ty: number) => {
       setRocketState(null);
       setFiringRpg(false);
       onBoomNodeRef.current?.(targetId);
@@ -1244,13 +1289,14 @@ export function QuizMascotAgent({
         stage?.animate(
           [
             { transform: 'translate(0, 0)' },
-            { transform: 'translate(-4px, 3px)' },
-            { transform: 'translate(4px, -2px)' },
-            { transform: 'translate(-3px, -2px)' },
-            { transform: 'translate(2px, 1px)' },
+            { transform: 'translate(-7px, 5px)' },
+            { transform: 'translate(7px, -4px)' },
+            { transform: 'translate(-6px, -3px)' },
+            { transform: 'translate(5px, 3px)' },
+            { transform: 'translate(-3px, 2px)' },
             { transform: 'translate(0, 0)' },
           ],
-          { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+          { duration: 340, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
         );
       }
 
@@ -1259,41 +1305,72 @@ export function QuizMascotAgent({
         setBoomFx(null);
         rpgBusyRef.current = false;
         setGaze('user');
-      }, 420);
+      }, 680);
+    };
+
+    const launch = () => {
+      const liveRect = targetEl.getBoundingClientRect();
+      const tx = liveRect.left + liveRect.width / 2;
+      const ty = liveRect.top + liveRect.height / 2;
+      const sx = posRef.current.x + DOCK_W / 2;
+      const sy = posRef.current.y + 42;
+
+      playRpgLaunchSfx();
+      say(`Fire in the hole!`, 'auditor', 1800);
+
+      if (!reducedRef.current && auditorBtnRef.current) {
+        auditorBtnRef.current.animate(
+          [
+            { transform: 'translateX(0) rotate(0deg)' },
+            { transform: 'translateX(10px) rotate(10deg)' },
+            { transform: 'translateX(-2px) rotate(-2deg)' },
+            { transform: 'translateX(0) rotate(0deg)' },
+          ],
+          { duration: 320, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+        );
+      }
+
+      if (reducedRef.current) {
+        detonate(tx, ty);
+        return;
+      }
+
+      const durationMs = 620;
+      const startTs = performance.now();
+      const arcLift = Math.min(130, Math.max(40, Math.hypot(tx - sx, ty - sy) * 0.24));
+
+      const step = (ts: number) => {
+        const t = Math.min(1, Math.max(0, (ts - startTs) / durationMs));
+        const e = t * t;
+        const x = sx + (tx - sx) * e;
+        const y = sy + (ty - sy) * e - Math.sin(t * Math.PI) * arcLift;
+
+        const tNext = Math.min(1, t + 0.02);
+        const eNext = tNext * tNext;
+        const nx = sx + (tx - sx) * eNext;
+        const ny = sy + (ty - sy) * eNext - Math.sin(tNext * Math.PI) * arcLift;
+        const angle = (Math.atan2(ny - y, nx - x) * 180) / Math.PI;
+
+        setRocketState({ x, y, angle });
+
+        if (t < 1) {
+          rpgRafRef.current = window.requestAnimationFrame(step);
+        } else {
+          rpgRafRef.current = null;
+          detonate(tx, ty);
+        }
+      };
+      rpgRafRef.current = window.requestAnimationFrame(step);
     };
 
     if (reducedRef.current) {
-      detonate();
-      return;
+      launch();
+    } else {
+      rpgChargeTimerRef.current = window.setTimeout(() => {
+        rpgChargeTimerRef.current = null;
+        launch();
+      }, 520);
     }
-
-    const durationMs = 400;
-    const startTs = performance.now();
-    const arcLift = Math.min(80, Math.max(24, Math.hypot(tx - sx, ty - sy) * 0.16));
-
-    const step = (ts: number) => {
-      const t = Math.min(1, Math.max(0, (ts - startTs) / durationMs));
-      const e = t * t;
-      const x = sx + (tx - sx) * e;
-      const y = sy + (ty - sy) * e - Math.sin(t * Math.PI) * arcLift;
-
-      // Tangent angle so the rocket always noses along its flight arc
-      const tNext = Math.min(1, t + 0.02);
-      const eNext = tNext * tNext;
-      const nx = sx + (tx - sx) * eNext;
-      const ny = sy + (ty - sy) * eNext - Math.sin(tNext * Math.PI) * arcLift;
-      const angle = (Math.atan2(ny - y, nx - x) * 180) / Math.PI;
-
-      setRocketState({ x, y, angle });
-
-      if (t < 1) {
-        rpgRafRef.current = window.requestAnimationFrame(step);
-      } else {
-        rpgRafRef.current = null;
-        detonate();
-      }
-    };
-    rpgRafRef.current = window.requestAnimationFrame(step);
   };
 
   const showAuditorSolo =
@@ -1320,7 +1397,7 @@ export function QuizMascotAgent({
 
   return (
     <div className="quiz-agent-dock" aria-live="polite">
-      {/* Live flying pixel RPG rocket */}
+      {/* Live flying dramatic oversized pixel RPG rocket */}
       {rocketState && (
         <div
           className="quiz-rpg-rocket"
@@ -1329,18 +1406,21 @@ export function QuizMascotAgent({
           }}
           aria-hidden="true"
         >
-          <svg viewBox="0 0 18 8" width={24} height={11} shapeRendering="crispEdges">
-            <rect x={0} y={2} width={3} height={4} fill="#f59e0b" />
-            <rect x={1} y={3} width={2} height={2} fill="#fff4b8" />
-            <rect x={3} y={2} width={10} height={4} fill="#3f465e" />
-            <rect x={4} y={3} width={8} height={2} fill="#8b95b5" />
-            <rect x={13} y={1} width={3} height={6} fill="#e04f5f" />
-            <rect x={16} y={3} width={2} height={2} fill="#ff8ca0" />
+          <svg viewBox="0 0 24 10" width={34} height={14} shapeRendering="crispEdges">
+            <rect x={0} y={3} width={4} height={4} fill="#f59e0b" />
+            <rect x={1} y={4} width={3} height={2} fill="#fff4b8" />
+            <rect x={4} y={2} width={13} height={6} fill="#3f465e" />
+            <rect x={5} y={3} width={11} height={2} fill="#8b95b5" />
+            <rect x={4} y={1} width={3} height={2} fill="#2c3242" />
+            <rect x={4} y={7} width={3} height={2} fill="#2c3242" />
+            <rect x={17} y={1} width={4} height={8} fill="#b8102c" />
+            <rect x={21} y={3} width={3} height={4} fill="#ff2e4c" />
+            <rect x={22} y={4} width={2} height={2} fill="#fde047" />
           </svg>
         </div>
       )}
 
-      {/* Pixel explosion burst on impact */}
+      {/* Enlarged dramatic pixel explosion burst on impact */}
       {boomFx && (
         <div
           key={boomFx.id}
@@ -1351,6 +1431,7 @@ export function QuizMascotAgent({
           aria-hidden="true"
         >
           <span className="boom-ring" />
+          <span className="boom-ring r2" />
           <span className="boom-core" />
           <span className="boom-spark s1" />
           <span className="boom-spark s2" />
@@ -1358,6 +1439,10 @@ export function QuizMascotAgent({
           <span className="boom-spark s4" />
           <span className="boom-spark s5" />
           <span className="boom-spark s6" />
+          <span className="boom-spark s7" />
+          <span className="boom-spark s8" />
+          <span className="boom-spark s9" />
+          <span className="boom-spark s10" />
         </div>
       )}
 
@@ -1389,17 +1474,15 @@ export function QuizMascotAgent({
             >
               {paused ? '▶ Play' : '❚❚ Pause'}
             </button>
-            {canBoom && (
-              <button
-                type="button"
-                className="sys-btn danger"
-                style={{ height: 24, padding: '0 8px', fontSize: 10, fontWeight: 700 }}
-                title="Fire RPG at a live component and crash it"
-                onClick={handleBoom}
-              >
-                BOOM
-              </button>
-            )}
+            <button
+              type="button"
+              className="sys-btn danger"
+              style={{ height: 24, padding: '0 8px', fontSize: 10, fontWeight: 700 }}
+              title={canBoom ? 'Fire RPG at a live component and crash it' : 'RPGs blocked in this mode'}
+              onClick={handleBoom}
+            >
+              BOOM
+            </button>
             {hasMoved && (
               <button
                 type="button"
@@ -1444,7 +1527,22 @@ export function QuizMascotAgent({
             )}
 
             {showMemeScene && (
-              <div className={`quiz-meme-pair state-${scene}`}>
+              <div
+                className={`quiz-meme-pair state-${scene}`}
+                role="button"
+                tabIndex={0}
+                aria-label="Intern and Auditor skit — tap for controls, drag to move"
+                onPointerDown={handleActorPointerDown}
+                onPointerEnter={handleHover}
+                onPointerLeave={handleLeave}
+                onClick={handleTap}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleTap();
+                  }
+                }}
+              >
                 {(scene === 'auditor-loom' || scene === 'mouth-cover' || scene === 'drag-away') && (
                   <div className={`quiz-meme-auditor state-${scene}`} aria-hidden="true">
                     <AuditorSprite
@@ -1459,6 +1557,18 @@ export function QuizMascotAgent({
                     covered={scene === 'mouth-cover' || scene === 'drag-away'}
                   />
                 </div>
+              </div>
+            )}
+
+            {fingerWag && (
+              <div className="quiz-finger-wag" aria-hidden="true">
+                <svg viewBox="0 0 12 18" width={26} height={38} shapeRendering="crispEdges">
+                  <rect x={4} y={0} width={4} height={9} fill="#090b0f" />
+                  <rect x={5} y={1} width={2} height={8} fill="#e6e9f5" />
+                  <rect x={2} y={7} width={9} height={9} fill="#090b0f" />
+                  <rect x={3} y={8} width={7} height={7} fill="#d2d6e0" />
+                  <rect x={3} y={13} width={7} height={2} fill="#464d6d" />
+                </svg>
               </div>
             )}
 

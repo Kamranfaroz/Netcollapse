@@ -3,8 +3,10 @@ import {
   buildCustomSimConfig,
   createCustomArchitectPreset,
   createEcommerceCheckoutPreset,
+  createMessagingAppPreset,
   createPaymentGatewayPreset,
   createReadHeavyCatalogPreset,
+  createUniversityPortalPreset,
   SimulationEngine,
   type ActiveFault,
   type Defences,
@@ -37,15 +39,19 @@ import { TopBar, type AppMode, type PresetKey } from './components/TopBar';
 function buildPreset(key: PresetKey, seed: string): SimConfig {
   if (key === 'payment-gateway') return createPaymentGatewayPreset(seed);
   if (key === 'read-heavy-catalog') return createReadHeavyCatalogPreset(seed);
+  if (key === 'messaging-app') return createMessagingAppPreset(seed);
+  if (key === 'university-portal') return createUniversityPortalPreset(seed);
   return createEcommerceCheckoutPreset(seed);
 }
 
 const CUSTOM_NODE_TEMPLATES: Record<Exclude<NodeKind, 'source' | 'api'>, NodeConfig> = {
   dns: { id: 'dns', kind: 'dns', label: 'DNS', workers: 8, serviceRate: 400, queueCap: 200, timeoutS: 1.0 },
   waf: { id: 'waf', kind: 'waf', label: 'WAF', workers: 8, serviceRate: 300, queueCap: 300, timeoutS: 1.0 },
+  encryption: { id: 'tls', kind: 'encryption', label: 'TLS Crypto', workers: 6, serviceRate: 220, queueCap: 160, timeoutS: 1.0 },
   lb: { id: 'lb', kind: 'lb', label: 'LB', workers: 6, serviceRate: 450, queueCap: 250, timeoutS: 1.0 },
   cache: { id: 'cache', kind: 'cache', label: 'Cache', workers: 8, serviceRate: 400, queueCap: 150, timeoutS: 0.5 },
   db: { id: 'db', kind: 'db', label: 'DB', workers: 4, serviceRate: 25, queueCap: 40, timeoutS: 1.5 },
+  server: { id: 'server', kind: 'server', label: 'App Server', workers: 6, serviceRate: 30, queueCap: 40, timeoutS: 1.8 },
   external: { id: 'external', kind: 'external', label: 'Payment', workers: 6, serviceRate: 20, queueCap: 40, timeoutS: 2.0 },
 };
 
@@ -284,10 +290,13 @@ export function App() {
         const template = CUSTOM_NODE_TEMPLATES[kind];
         const nextNodes = [...current, { ...template }];
         const nextBreakers = [...(defences.circuitBreakers ?? [])];
-        if ((kind === 'db' || kind === 'external') && !nextBreakers.some((cb) => cb.targetNodeId === kind)) {
+        if (
+          (kind === 'db' || kind === 'external' || kind === 'server') &&
+          !nextBreakers.some((cb) => cb.targetNodeId === template.id)
+        ) {
           nextBreakers.push({
             enabled: false,
-            targetNodeId: kind,
+            targetNodeId: template.id,
             windowS: 5,
             errorRate: 0.4,
             minRequests: kind === 'db' ? 10 : 8,
@@ -433,10 +442,12 @@ export function App() {
               customMode={mode === 'custom'}
               hasDns={nodeIds.has('dns')}
               hasWaf={nodeIds.has('waf')}
+              hasTls={nodeIds.has('tls')}
               hasLb={nodeIds.has('lb')}
               apiCount={apiCount}
               hasCache={nodeIds.has('cache')}
               hasDb={nodeIds.has('db')}
+              hasServer={nodeIds.has('server')}
               hasExternal={nodeIds.has('external')}
               onToggleNode={handleToggleCustomNode}
               onAddApiNode={handleAddApiNode}
@@ -549,6 +560,7 @@ export function App() {
 
       <QuizMascotAgent
         mode={mode}
+        preset={preset}
         systemTier={systemTier}
         hotNode={hotNode}
         selectedNodeId={selectedNodeId}

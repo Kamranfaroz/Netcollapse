@@ -7,9 +7,11 @@ export {
   createCustomArchitectPreset,
   createDefaultDefences,
   createEcommerceCheckoutPreset,
+  createMessagingAppPreset,
   createPaymentGatewayPreset,
   createReadHeavyCatalogPreset,
   createSingleNodePreset,
+  createUniversityPortalPreset,
 } from './presets';
 export { validateDefences, validateNodeConfig, validateSimConfig } from './validate';
 export type {

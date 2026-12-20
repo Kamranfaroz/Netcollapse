@@ -13,14 +13,16 @@ export interface PixelPalette {
 }
 
 export const NODE_PALETTES: Record<NodeKind, PixelPalette> = {
-  source:   { o: '#06131c', d: '#0891b2', b: '#22d3ee', h: '#a5f3fc', a: '#f472b6', s: '#081826', e: '#cffafe' },
-  dns:      { o: '#191204', d: '#ca8a04', b: '#facc15', h: '#fef08a', a: '#38bdf8', s: '#1c1505', e: '#fef9c3' },
-  waf:      { o: '#080e24', d: '#2842c8', b: '#4f70ff', h: '#bfdbfe', a: '#6ee7a8', s: '#0a1230', e: '#dbeafe' },
-  lb:       { o: '#160926', d: '#7e22ce', b: '#c084fc', h: '#f3e8ff', a: '#22d3ee', s: '#1b0b30', e: '#f5f3ff' },
-  api:      { o: '#061b14', d: '#059669', b: '#34d399', h: '#a7f3d0', a: '#facc15', s: '#071f17', e: '#ecfdf5' },
-  cache:    { o: '#111d05', d: '#4d7c0f', b: '#a3e635', h: '#ecfccb', a: '#38bdf8', s: '#122106', e: '#f7fee7' },
-  db:       { o: '#210e04', d: '#c2410c', b: '#fb923c', h: '#fed7aa', a: '#fde047', s: '#261105', e: '#ffedd5' },
-  external: { o: '#210817', d: '#be185d', b: '#f472b6', h: '#fbcfe8', a: '#67e8f9', s: '#24091b', e: '#fdf2f8' },
+  source:     { o: '#06131c', d: '#0891b2', b: '#22d3ee', h: '#a5f3fc', a: '#f472b6', s: '#081826', e: '#cffafe' },
+  dns:        { o: '#191204', d: '#ca8a04', b: '#facc15', h: '#fef08a', a: '#38bdf8', s: '#1c1505', e: '#fef9c3' },
+  waf:        { o: '#080e24', d: '#2842c8', b: '#4f70ff', h: '#bfdbfe', a: '#6ee7a8', s: '#0a1230', e: '#dbeafe' },
+  encryption: { o: '#0c0b24', d: '#4338ca', b: '#6366f1', h: '#c7d2fe', a: '#fbbf24', s: '#111033', e: '#e0e7ff' },
+  lb:         { o: '#160926', d: '#7e22ce', b: '#c084fc', h: '#f3e8ff', a: '#22d3ee', s: '#1b0b30', e: '#f5f3ff' },
+  api:        { o: '#061b14', d: '#059669', b: '#34d399', h: '#a7f3d0', a: '#facc15', s: '#071f17', e: '#ecfdf5' },
+  cache:      { o: '#111d05', d: '#4d7c0f', b: '#a3e635', h: '#ecfccb', a: '#38bdf8', s: '#122106', e: '#f7fee7' },
+  db:         { o: '#210e04', d: '#c2410c', b: '#fb923c', h: '#fed7aa', a: '#fde047', s: '#261105', e: '#ffedd5' },
+  server:     { o: '#061a1c', d: '#0f766e', b: '#14b8a6', h: '#99f6e4', a: '#f97316', s: '#082024', e: '#ccfbf1' },
+  external:   { o: '#210817', d: '#be185d', b: '#f472b6', h: '#fbcfe8', a: '#67e8f9', s: '#24091b', e: '#fdf2f8' },
 };
 
 const WARN_BASE = { o: '#1f1304', d: '#b45309', b: '#f59e0b', h: '#fde68a', s: '#211505', e: '#fef3c7' };
@@ -83,7 +85,9 @@ export function formatNodeBubble(node: NodeMetricsSnapshot, stress: number, brok
   if (node.queueFill >= 0.4) return `queue ${Math.round(node.queueFill * 100)}%`;
   if (node.p95Ms >= 500) return `p95 ${(node.p95Ms / 1000).toFixed(1)}s`;
   if (node.errorRate >= 0.05) return `err ${Math.round(node.errorRate * 100)}%`;
-  if (node.kind === 'api' || node.kind === 'db') return `${node.busy}/${node.workers} busy`;
+  if (node.kind === 'api' || node.kind === 'db' || node.kind === 'server' || node.kind === 'encryption') {
+    return `${node.busy}/${node.workers} busy`;
+  }
   if (stress < 0.05) return `${node.p95Ms.toFixed(0)}ms ok`;
   return `${Math.round(node.busyFraction * 100)}% load`;
 }

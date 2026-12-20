@@ -8,7 +8,12 @@ import type {
   WafConfig,
 } from '../sim';
 
-export type ScenarioPresetId = 'ecommerce-checkout' | 'payment-gateway' | 'read-heavy-catalog';
+export type ScenarioPresetId =
+  | 'ecommerce-checkout'
+  | 'payment-gateway'
+  | 'read-heavy-catalog'
+  | 'messaging-app'
+  | 'university-portal';
 
 export interface ScenarioTimedEvent {
   timeS: number;
@@ -87,6 +92,8 @@ const VALID_PRESETS = new Set<string>([
   'ecommerce-checkout',
   'payment-gateway',
   'read-heavy-catalog',
+  'messaging-app',
+  'university-portal',
 ]);
 const VALID_EVENTS = new Set<string>([
   'ddos',

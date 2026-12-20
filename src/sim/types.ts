@@ -1,4 +1,14 @@
-export type NodeKind = 'source' | 'dns' | 'waf' | 'lb' | 'api' | 'cache' | 'db' | 'external';
+export type NodeKind =
+  | 'source'
+  | 'dns'
+  | 'waf'
+  | 'encryption'
+  | 'lb'
+  | 'api'
+  | 'cache'
+  | 'db'
+  | 'server'
+  | 'external';
 
 export interface NodeConfig {
   id: string;
@@ -84,11 +94,15 @@ export type EngineMode = 'single-node' | 'pipeline';
 export interface PipelineTopology {
   dnsId?: string;
   wafId?: string;
+  tlsId?: string;
   lbId?: string;
   apiNodeIds: string[];
   cacheId?: string;
   dbId?: string;
+  serverId?: string;
   externalId?: string;
+  /** Probability [0, 1] an API request invokes the backend server node. */
+  serverCallProb?: number;
   /** Probability [0, 1] an API request invokes the external dependency. */
   externalCallProb?: number;
   /** Probability [0, 1] an API request checks cache/DB. */

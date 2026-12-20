@@ -1,7 +1,9 @@
 import {
   createEcommerceCheckoutPreset,
+  createMessagingAppPreset,
   createPaymentGatewayPreset,
   createReadHeavyCatalogPreset,
+  createUniversityPortalPreset,
   SimulationEngine,
   type CircuitBreakerConfig,
   type DefencesPatch,
@@ -22,7 +24,11 @@ export function buildScenarioConfig(scenario: ScenarioDefinition, seed: number |
       ? createPaymentGatewayPreset(seed)
       : scenario.preset === 'read-heavy-catalog'
         ? createReadHeavyCatalogPreset(seed)
-        : createEcommerceCheckoutPreset(seed);
+        : scenario.preset === 'messaging-app'
+          ? createMessagingAppPreset(seed)
+          : scenario.preset === 'university-portal'
+            ? createUniversityPortalPreset(seed)
+            : createEcommerceCheckoutPreset(seed);
 
   base.id = scenario.id;
   base.arrivals = scenario.arrivals.map((a) => ({ ...a }));

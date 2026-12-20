@@ -6,10 +6,14 @@ export type AppMode = 'sandbox' | 'custom' | 'incident' | 'replay';
 export type PresetKey =
   | 'ecommerce-checkout'
   | 'payment-gateway'
-  | 'read-heavy-catalog';
+  | 'read-heavy-catalog'
+  | 'messaging-app'
+  | 'university-portal';
 
 const PRESET_OPTIONS: readonly SelectOption<PresetKey>[] = [
   { value: 'ecommerce-checkout', label: 'E-Commerce Checkout', meta: '8 nodes · full stack' },
+  { value: 'messaging-app', label: 'Messaging App', meta: '9 nodes · TLS + broker' },
+  { value: 'university-portal', label: 'University Portal', meta: '8 nodes · auth + reg' },
   { value: 'payment-gateway', label: 'Payment Gateway', meta: '4 nodes · 3rd-party' },
   { value: 'read-heavy-catalog', label: 'Read-Heavy Catalog', meta: '4 nodes · cache-first' },
 ];

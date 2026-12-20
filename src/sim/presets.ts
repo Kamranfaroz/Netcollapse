@@ -194,6 +194,132 @@ export function createReadHeavyCatalogPreset(seed: number | string = 42): SimCon
   };
 }
 
+export function createMessagingAppPreset(seed: number | string = 42): SimConfig {
+  const nodes: NodeConfig[] = [
+    { id: 'dns', kind: 'dns', label: 'DNS', workers: 8, serviceRate: 400, queueCap: 200, timeoutS: 1.0 },
+    { id: 'waf', kind: 'waf', label: 'WAF', workers: 8, serviceRate: 300, queueCap: 300, timeoutS: 1.0 },
+    { id: 'tls', kind: 'encryption', label: 'TLS Crypto', workers: 6, serviceRate: 220, queueCap: 160, timeoutS: 1.0 },
+    { id: 'lb', kind: 'lb', label: 'LB', workers: 8, serviceRate: 500, queueCap: 400, timeoutS: 1.0 },
+    { id: 'api-1', kind: 'api', label: 'API-1', workers: 4, serviceRate: 55, queueCap: 40, timeoutS: 1.5 },
+    { id: 'api-2', kind: 'api', label: 'API-2', workers: 4, serviceRate: 55, queueCap: 40, timeoutS: 1.5 },
+    { id: 'cache', kind: 'cache', label: 'Cache', workers: 8, serviceRate: 420, queueCap: 150, timeoutS: 0.5 },
+    { id: 'server', kind: 'server', label: 'Msg Broker', workers: 6, serviceRate: 30, queueCap: 40, timeoutS: 1.8 },
+    { id: 'db', kind: 'db', label: 'DB', workers: 4, serviceRate: 28, queueCap: 40, timeoutS: 1.5 },
+  ];
+
+  return {
+    id: 'messaging-app',
+    mode: 'pipeline',
+    seed,
+    nodes,
+    pipeline: {
+      dnsId: 'dns',
+      wafId: 'waf',
+      tlsId: 'tls',
+      lbId: 'lb',
+      apiNodeIds: ['api-1', 'api-2'],
+      cacheId: 'cache',
+      dbId: 'db',
+      serverId: 'server',
+      cacheCallProb: 1.0,
+      serverCallProb: 0.65,
+      externalCallProb: 0,
+      cache: { ttlS: 15, hotKeyHitRate: 0.85 },
+    },
+    arrivals: [{ startS: 0, ratePerS: 45 }],
+    defences: {
+      ...createDefaultDefences(),
+      circuitBreakers: [
+        {
+          enabled: false,
+          targetNodeId: 'db',
+          windowS: 5,
+          errorRate: 0.4,
+          minRequests: 10,
+          openS: 6,
+          probes: 3,
+        },
+        {
+          enabled: false,
+          targetNodeId: 'server',
+          windowS: 5,
+          errorRate: 0.4,
+          minRequests: 8,
+          openS: 6,
+          probes: 3,
+        },
+      ],
+    },
+    sampleIntervalS: 0.5,
+    latencyWindowS: 5,
+    maxHistorySamples: 240,
+    revenuePerRequest: 10,
+    baselineP95Ms: 150,
+  };
+}
+
+export function createUniversityPortalPreset(seed: number | string = 42): SimConfig {
+  const nodes: NodeConfig[] = [
+    { id: 'waf', kind: 'waf', label: 'WAF', workers: 8, serviceRate: 300, queueCap: 300, timeoutS: 1.0 },
+    { id: 'tls', kind: 'encryption', label: 'Auth TLS', workers: 6, serviceRate: 240, queueCap: 160, timeoutS: 1.0 },
+    { id: 'lb', kind: 'lb', label: 'LB', workers: 8, serviceRate: 480, queueCap: 350, timeoutS: 1.0 },
+    { id: 'api-1', kind: 'api', label: 'API-1', workers: 4, serviceRate: 50, queueCap: 40, timeoutS: 1.5 },
+    { id: 'api-2', kind: 'api', label: 'API-2', workers: 4, serviceRate: 50, queueCap: 40, timeoutS: 1.5 },
+    { id: 'cache', kind: 'cache', label: 'Cache', workers: 8, serviceRate: 400, queueCap: 150, timeoutS: 0.5 },
+    { id: 'server', kind: 'server', label: 'Reg Server', workers: 4, serviceRate: 28, queueCap: 36, timeoutS: 1.8 },
+    { id: 'db', kind: 'db', label: 'DB', workers: 4, serviceRate: 24, queueCap: 36, timeoutS: 1.5 },
+  ];
+
+  return {
+    id: 'university-portal',
+    mode: 'pipeline',
+    seed,
+    nodes,
+    pipeline: {
+      wafId: 'waf',
+      tlsId: 'tls',
+      lbId: 'lb',
+      apiNodeIds: ['api-1', 'api-2'],
+      cacheId: 'cache',
+      dbId: 'db',
+      serverId: 'server',
+      cacheCallProb: 1.0,
+      serverCallProb: 0.55,
+      externalCallProb: 0,
+      cache: { ttlS: 14, hotKeyHitRate: 0.88 },
+    },
+    arrivals: [{ startS: 0, ratePerS: 42 }],
+    defences: {
+      ...createDefaultDefences(),
+      circuitBreakers: [
+        {
+          enabled: false,
+          targetNodeId: 'db',
+          windowS: 5,
+          errorRate: 0.4,
+          minRequests: 10,
+          openS: 6,
+          probes: 3,
+        },
+        {
+          enabled: false,
+          targetNodeId: 'server',
+          windowS: 5,
+          errorRate: 0.4,
+          minRequests: 8,
+          openS: 6,
+          probes: 3,
+        },
+      ],
+    },
+    sampleIntervalS: 0.5,
+    latencyWindowS: 5,
+    maxHistorySamples: 240,
+    revenuePerRequest: 12,
+    baselineP95Ms: 145,
+  };
+}
+
 export function createCustomArchitectPreset(seed: number | string = 42): SimConfig {
   const nodes: NodeConfig[] = [
     { id: 'lb', kind: 'lb', label: 'LB', workers: 6, serviceRate: 450, queueCap: 250, timeoutS: 1.0 },
@@ -223,9 +349,11 @@ export function buildCustomSimConfig(
 
   const dnsId = clonedNodes.find((n) => n.kind === 'dns')?.id;
   const wafId = clonedNodes.find((n) => n.kind === 'waf')?.id;
+  const tlsId = clonedNodes.find((n) => n.kind === 'encryption')?.id;
   const lbId = clonedNodes.find((n) => n.kind === 'lb')?.id;
   const cacheId = clonedNodes.find((n) => n.kind === 'cache')?.id;
   const dbId = clonedNodes.find((n) => n.kind === 'db')?.id;
+  const serverId = clonedNodes.find((n) => n.kind === 'server')?.id;
   const externalId = clonedNodes.find((n) => n.kind === 'external')?.id;
 
   const filteredDefences: Defences = {
@@ -248,12 +376,15 @@ export function buildCustomSimConfig(
     pipeline: {
       ...(dnsId !== undefined ? { dnsId } : {}),
       ...(wafId !== undefined ? { wafId } : {}),
+      ...(tlsId !== undefined ? { tlsId } : {}),
       ...(lbId !== undefined ? { lbId } : {}),
       apiNodeIds,
       ...(cacheId !== undefined ? { cacheId } : {}),
       ...(dbId !== undefined ? { dbId } : {}),
+      ...(serverId !== undefined ? { serverId } : {}),
       ...(externalId !== undefined ? { externalId } : {}),
       cacheCallProb: hasDataTier ? 1.0 : 0,
+      serverCallProb: serverId !== undefined ? 0.6 : 0,
       externalCallProb: externalId !== undefined ? 0.5 : 0,
       ...(cacheId !== undefined ? { cache: { ttlS: 15, hotKeyHitRate: 0.85 } } : {}),
     },

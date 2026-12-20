@@ -137,6 +137,18 @@ export function playHoverSfx(kind: NodeKind): void {
       playTone(ctx, 'triangle', 980, 980, 0.008, 0.145, 0.28);
       playTone(ctx, 'sine', 1480, 1480, 0.008, 0.135, 0.2);
       break;
+    case 'encryption':
+      // Padlock tumbler click + crisp vault harmonic chime
+      playNoiseBurst(ctx, 'bandpass', 2800, 8, 0, 0.024, 0.28);
+      playTone(ctx, 'square', 660, 660, 0.018, 0.045, 0.22);
+      playTone(ctx, 'triangle', 990, 990, 0.068, 0.082, 0.3);
+      break;
+    case 'server':
+      // Rack fan whir + dual drive seek clicks
+      playNoiseBurst(ctx, 'bandpass', 820, 2.5, 0, 0.04, 0.24);
+      playTone(ctx, 'square', 165, 165, 0.048, 0.035, 0.22);
+      playNoiseBurst(ctx, 'bandpass', 1240, 3.2, 0.086, 0.055, 0.26);
+      break;
     case 'lb':
       // Switchboard Flipper Clack: alternating relay groove + crisp snap
       playTone(ctx, 'square', 480, 480, 0, 0.035, 0.24);
@@ -197,6 +209,15 @@ export function playMascotTapSfx(kind: NodeKind): void {
       playNoiseBurst(ctx, 'bandpass', 1900, 4, 0, 0.13, 0.55);
       playTone(ctx, 'square', 310, 290, 0, 0.15, 0.35);
       playTone(ctx, 'square', 465, 420, 0, 0.12, 0.28);
+      break;
+    case 'encryption':
+      playTone(ctx, 'triangle', 580, 880, 0, 0.06, 0.42);
+      playTone(ctx, 'square', 1174, 1174, 0.06, 0.08, 0.28);
+      break;
+    case 'server':
+      playTone(ctx, 'triangle', 200, 140, 0, 0.08, 0.48);
+      playNoiseBurst(ctx, 'bandpass', 960, 2.5, 0.02, 0.09, 0.36);
+      playTone(ctx, 'square', 240, 240, 0.08, 0.06, 0.22);
       break;
     case 'lb':
       playTone(ctx, 'square', 440, 440, 0, 0.065, 0.38);
@@ -397,4 +418,25 @@ export function playRpgBoomSfx(): void {
   playNoiseBurst(ctx, 'lowpass', 620, 1.0, 0, 0.34, 0.56);
   playTone(ctx, 'square', 96, 42, 0.02, 0.18, 0.24);
   playNoiseBurst(ctx, 'bandpass', 2200, 2.5, 0.04, 0.12, 0.2);
+}
+
+/**
+ * Rising mechanical lock-on whine before firing the dramatic RPG.
+ */
+export function playRpgChargeSfx(): void {
+  const ctx = getContext(true);
+  if (!ctx) return;
+  playTone(ctx, 'triangle', 220, 740, 0, 0.42, 0.24);
+  playTone(ctx, 'square', 110, 370, 0.04, 0.38, 0.12);
+}
+
+/**
+ * Cheeky 3-beat "uh-uh-uh" synth for the finger-wag refusal meme.
+ */
+export function playMemeNoSfx(): void {
+  const ctx = getContext(true);
+  if (!ctx) return;
+  playTone(ctx, 'square', 330, 300, 0, 0.08, 0.24);
+  playTone(ctx, 'square', 294, 260, 0.13, 0.08, 0.24);
+  playTone(ctx, 'square', 246, 210, 0.26, 0.12, 0.26);
 }

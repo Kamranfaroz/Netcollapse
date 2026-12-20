@@ -52,7 +52,12 @@ const KIND_RULE_COPY: Record<NodeKind, RuleCopy> = {
   waf: {
     reason:
       'WAF filters malicious bot traffic at the perimeter before it consumes Load Balancer or API workers.',
-    suitablePlace: 'Zone 01 · Edge Perimeter (between DNS and LB)',
+    suitablePlace: 'Zone 01 · Edge Perimeter (between DNS and TLS / LB)',
+  },
+  encryption: {
+    reason:
+      'TLS / Encryption terminates secure handshakes at the edge before traffic reaches internal routing or API pools.',
+    suitablePlace: 'Zone 01/02 · Edge Crypto (right of WAF, left of LB / API)',
   },
   lb: {
     reason:
@@ -61,8 +66,8 @@ const KIND_RULE_COPY: Record<NodeKind, RuleCopy> = {
   },
   api: {
     reason:
-      'API workers belong in the middle compute tier — receiving balanced traffic and calling Cache, DB, or 3rd-Party APIs downstream.',
-    suitablePlace: 'Zone 03 · Compute Tier (between LB and Cache / DB / Payment)',
+      'API workers belong in the middle compute tier — receiving balanced traffic and calling Cache, DB, Server, or 3rd-Party APIs downstream.',
+    suitablePlace: 'Zone 03 · Compute Tier (between LB and Data / Server)',
   },
   cache: {
     reason:
@@ -73,6 +78,11 @@ const KIND_RULE_COPY: Record<NodeKind, RuleCopy> = {
     reason:
       'The primary database must stay shielded behind API and Cache so it never takes raw public ingress directly.',
     suitablePlace: 'Zone 04 · Persistence (rightmost behind API / Cache)',
+  },
+  server: {
+    reason:
+      'Internal backend servers (brokers / registration engines) serve requests from API workers — never exposed at the public edge.',
+    suitablePlace: 'Zone 04 · Backend Server (right of API pool)',
   },
   external: {
     reason:
@@ -109,20 +119,31 @@ function computeHorizontalBounds(
         return otherKind === 'source';
       case 'waf':
         return otherKind === 'source' || otherKind === 'dns';
-      case 'lb':
+      case 'encryption':
         return otherKind === 'source' || otherKind === 'dns' || otherKind === 'waf';
+      case 'lb':
+        return (
+          otherKind === 'source' ||
+          otherKind === 'dns' ||
+          otherKind === 'waf' ||
+          otherKind === 'encryption'
+        );
       case 'api':
         return (
           otherKind === 'source' ||
           otherKind === 'dns' ||
           otherKind === 'waf' ||
+          otherKind === 'encryption' ||
           otherKind === 'lb'
         );
       case 'cache':
+      case 'server':
+      case 'external':
         return (
           otherKind === 'source' ||
           otherKind === 'dns' ||
           otherKind === 'waf' ||
+          otherKind === 'encryption' ||
           otherKind === 'lb' ||
           otherKind === 'api'
         );
@@ -131,17 +152,10 @@ function computeHorizontalBounds(
           otherKind === 'source' ||
           otherKind === 'dns' ||
           otherKind === 'waf' ||
+          otherKind === 'encryption' ||
           otherKind === 'lb' ||
           otherKind === 'api' ||
           otherKind === 'cache'
-        );
-      case 'external':
-        return (
-          otherKind === 'source' ||
-          otherKind === 'dns' ||
-          otherKind === 'waf' ||
-          otherKind === 'lb' ||
-          otherKind === 'api'
         );
     }
   };
@@ -151,20 +165,16 @@ function computeHorizontalBounds(
       case 'source':
         return otherKind !== 'source';
       case 'dns':
-        return (
-          otherKind === 'waf' ||
-          otherKind === 'lb' ||
-          otherKind === 'api' ||
-          otherKind === 'cache' ||
-          otherKind === 'db' ||
-          otherKind === 'external'
-        );
+        return otherKind !== 'source' && otherKind !== 'dns';
       case 'waf':
+        return otherKind !== 'source' && otherKind !== 'dns' && otherKind !== 'waf';
+      case 'encryption':
         return (
           otherKind === 'lb' ||
           otherKind === 'api' ||
           otherKind === 'cache' ||
           otherKind === 'db' ||
+          otherKind === 'server' ||
           otherKind === 'external'
         );
       case 'lb':
@@ -172,13 +182,20 @@ function computeHorizontalBounds(
           otherKind === 'api' ||
           otherKind === 'cache' ||
           otherKind === 'db' ||
+          otherKind === 'server' ||
           otherKind === 'external'
         );
       case 'api':
-        return otherKind === 'cache' || otherKind === 'db' || otherKind === 'external';
+        return (
+          otherKind === 'cache' ||
+          otherKind === 'db' ||
+          otherKind === 'server' ||
+          otherKind === 'external'
+        );
       case 'cache':
         return otherKind === 'db';
       case 'db':
+      case 'server':
       case 'external':
         return false;
     }

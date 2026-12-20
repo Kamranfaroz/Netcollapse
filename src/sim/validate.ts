@@ -169,14 +169,19 @@ export function validateSimConfig(config: SimConfig): void {
     for (const [key, id] of [
       ['dnsId', p.dnsId],
       ['wafId', p.wafId],
+      ['tlsId', p.tlsId],
       ['lbId', p.lbId],
       ['cacheId', p.cacheId],
       ['dbId', p.dbId],
+      ['serverId', p.serverId],
       ['externalId', p.externalId],
     ] as const) {
       if (id !== undefined && !nodeIds.has(id)) {
         throw new SimConfigError(`pipeline.${key}`, `Unknown node "${id}"`);
       }
+    }
+    if (p.serverCallProb !== undefined) {
+      assertProbability('pipeline.serverCallProb', p.serverCallProb);
     }
     if (p.externalCallProb !== undefined) {
       assertProbability('pipeline.externalCallProb', p.externalCallProb);

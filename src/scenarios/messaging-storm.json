@@ -1,0 +1,105 @@
+{
+  "id": "messaging-storm",
+  "title": "Encrypted Chat Surge",
+  "subtitle": "TLS spike & message broker retries",
+  "briefing": "Midnight New Year greetings hit your encrypted messaging cluster. Handshakes spike on TLS Crypto while the Message Broker stalls under aggressive blind client retries. Shed excess bursts and isolate the slow broker before chat queues collapse.",
+  "preset": "messaging-app",
+  "durationS": 65,
+  "baselineP95Ms": 150,
+  "revenuePerRequest": 10,
+  "arrivals": [
+    { "startS": 0, "ratePerS": 45 },
+    { "startS": 10, "ratePerS": 135 },
+    { "startS": 48, "ratePerS": 45 }
+  ],
+  "initialDefences": {
+    "retry": { "policy": "blind", "maxRetries": 3, "baseS": 0.08 }
+  },
+  "timedEvents": [
+    {
+      "timeS": 12,
+      "kind": "latencySpike",
+      "nodeId": "server",
+      "factor": 8,
+      "durationS": 24,
+      "description": "Message Broker partition rebalance stalls deliveries ×8"
+    },
+    {
+      "timeS": 15,
+      "kind": "latencySpike",
+      "nodeId": "tls",
+      "factor": 4,
+      "durationS": 18,
+      "description": "TLS Crypto session renegotiation spikes CPU ×4"
+    }
+  ],
+  "trigger": {
+    "kind": "errorRate",
+    "value": 0.14,
+    "minTimeS": 14
+  },
+  "immediateChoices": [
+    {
+      "id": "broker-rl-noburst",
+      "label": "Enable Edge Rate Limiter (130 rps)",
+      "summary": "Shed excess reconnect storms at the edge and disable blind retries so TLS and Broker recover.",
+      "effects": {
+        "rateLimiter": { "enabled": true, "ratePerS": 130, "burst": 45 },
+        "retry": { "policy": "none", "maxRetries": 0, "baseS": 0 }
+      }
+    },
+    {
+      "id": "scale-chat-api",
+      "label": "Double API Nodes (2 → 4)",
+      "summary": "Add stateless chat handlers without protecting the overloaded Message Broker.",
+      "effects": {
+        "scaleApiTo": 4
+      }
+    },
+    {
+      "id": "kill-chat",
+      "label": "Kill Switch: Block All Messages",
+      "summary": "Clamp traffic to 1 rps until the surge passes.",
+      "effects": {
+        "dropAllTraffic": true
+      }
+    }
+  ],
+  "permanentChoices": [
+    {
+      "id": "broker-cb-backoff",
+      "label": "Broker Breaker + Backoff + Coalescing",
+      "summary": "Fast-fail the stalling broker, jitter retries, and coalesce hot presence lookups.",
+      "effects": {
+        "cacheCoalescing": true,
+        "retry": { "policy": "backoff", "maxRetries": 2, "baseS": 0.12 },
+        "circuitBreaker": {
+          "enabled": true,
+          "targetNodeId": "server",
+          "windowS": 4,
+          "errorRate": 0.35,
+          "minRequests": 6,
+          "openS": 5,
+          "probes": 3
+        },
+        "nodeTimeouts": [{ "nodeId": "api-1", "timeoutS": 0.6 }, { "nodeId": "api-2", "timeoutS": 0.6 }]
+      }
+    },
+    {
+      "id": "chat-blind-retries",
+      "label": "Increase Blind Retries (×4)",
+      "summary": "Retry dropped chats immediately four times against the stalling broker.",
+      "effects": {
+        "retry": { "policy": "blind", "maxRetries": 4, "baseS": 0.04 }
+      }
+    },
+    {
+      "id": "chat-coalesce-only",
+      "label": "Cache Coalescing Only",
+      "summary": "Coalesce cache lookups but leave broker retries unprotected.",
+      "effects": {
+        "cacheCoalescing": true
+      }
+    }
+  ]
+}

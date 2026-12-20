@@ -10,10 +10,12 @@ export interface ChaosPanelProps {
   customMode?: boolean;
   hasDns?: boolean;
   hasWaf?: boolean;
+  hasTls?: boolean;
   hasLb?: boolean;
   apiCount?: number;
   hasCache: boolean;
   hasDb: boolean;
+  hasServer?: boolean;
   hasExternal: boolean;
   onToggleNode?: (kind: Exclude<NodeKind, 'source' | 'api'>) => void;
   onAddApiNode?: () => void;
@@ -33,10 +35,12 @@ export function ChaosPanel({
   customMode = false,
   hasDns = false,
   hasWaf = false,
+  hasTls = false,
   hasLb = false,
   apiCount = 1,
   hasCache,
   hasDb,
+  hasServer = false,
   hasExternal,
   onToggleNode,
   onAddApiNode,
@@ -122,6 +126,22 @@ export function ChaosPanel({
             >
               <span>{hasDb ? '− DB' : '+ DB'}</span>
               <span>{hasDb ? 'ON' : 'OFF'}</span>
+            </button>
+            <button
+              type="button"
+              className={`arch-btn ${hasTls ? 'is-present' : ''}`}
+              onClick={() => onToggleNode?.('encryption')}
+            >
+              <span>{hasTls ? '− TLS' : '+ TLS'}</span>
+              <span>{hasTls ? 'ON' : 'OFF'}</span>
+            </button>
+            <button
+              type="button"
+              className={`arch-btn ${hasServer ? 'is-present' : ''}`}
+              onClick={() => onToggleNode?.('server')}
+            >
+              <span>{hasServer ? '− SRV' : '+ SRV'}</span>
+              <span>{hasServer ? 'ON' : 'OFF'}</span>
             </button>
             <button
               type="button"

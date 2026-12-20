@@ -1,12 +1,16 @@
 import botnetFloodRaw from './botnet-flood.json';
 import flakyPaymentApiRaw from './flaky-payment-api.json';
+import messagingStormRaw from './messaging-storm.json';
 import midnightFlashSaleRaw from './midnight-flash-sale.json';
+import universityEnrollmentRaw from './university-enrollment.json';
 import { validateScenario, type ScenarioDefinition } from './schema';
 
 export const SCENARIOS: readonly ScenarioDefinition[] = [
   validateScenario(midnightFlashSaleRaw),
   validateScenario(botnetFloodRaw),
   validateScenario(flakyPaymentApiRaw),
+  validateScenario(messagingStormRaw),
+  validateScenario(universityEnrollmentRaw),
 ];
 
 export {

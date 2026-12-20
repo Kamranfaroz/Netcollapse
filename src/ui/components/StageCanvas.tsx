@@ -194,20 +194,38 @@ export function StageCanvas({
 
     const hasDns = nodeMap.has('dns');
     const hasWaf = nodeMap.has('waf');
+    const hasTls = nodeMap.has('tls');
     const hasLb = nodeMap.has('lb');
     const hasCache = nodeMap.has('cache');
     const hasDb = nodeMap.has('db');
+    const hasSrv = nodeMap.has('server');
     const hasExt = nodeMap.has('external');
 
-    if (presetId === 'ecommerce-checkout' || presetId === 'custom-architect') {
-      if (hasDns) pos.set('dns', { x: 205, y: 215 });
-      if (hasWaf) pos.set('waf', { x: 332, y: 215 });
-      if (hasLb) pos.set('lb', { x: 468, y: 215 });
+    const fullEdgeRow =
+      presetId === 'ecommerce-checkout' ||
+      presetId === 'messaging-app' ||
+      presetId === 'university-portal' ||
+      presetId === 'custom-architect';
+
+    if (fullEdgeRow) {
+      if (hasDns && hasWaf && hasTls) {
+        pos.set('dns', { x: 162, y: 215 });
+        pos.set('waf', { x: 256, y: 215 });
+        pos.set('tls', { x: 350, y: 215 });
+      } else if (hasWaf && hasTls) {
+        pos.set('waf', { x: 214, y: 215 });
+        pos.set('tls', { x: 326, y: 215 });
+      } else {
+        if (hasDns) pos.set('dns', { x: 205, y: 215 });
+        if (hasWaf) pos.set('waf', { x: 310, y: 215 });
+        if (hasTls) pos.set('tls', { x: 365, y: 215 });
+      }
+      if (hasLb) pos.set('lb', { x: 458, y: 215 });
     } else if (hasLb) {
       pos.set('lb', { x: 270, y: 215 });
     }
 
-    const apiX = presetId === 'ecommerce-checkout' || presetId === 'custom-architect' ? 616 : 495;
+    const apiX = fullEdgeRow ? 598 : 495;
     const count = Math.max(1, apiNodes.length);
     const span = count === 1 ? 0 : Math.min(250, (count - 1) * 124);
     const topY = 215 - span / 2;
@@ -215,20 +233,30 @@ export function StageCanvas({
       pos.set(n.id, { x: apiX, y: topY + (count === 1 ? 0 : (span / (count - 1)) * idx) });
     });
 
-    if (hasCache && hasDb && hasExt) {
-      pos.set('cache', { x: 768, y: 120 });
-      pos.set('db', { x: 904, y: 120 });
-      pos.set('external', { x: 836, y: 315 });
+    if (hasCache && hasDb && (hasExt || hasSrv)) {
+      pos.set('cache', { x: 752, y: 120 });
+      pos.set('db', { x: 896, y: 120 });
+      if (hasSrv && hasExt) {
+        pos.set('server', { x: 752, y: 315 });
+        pos.set('external', { x: 896, y: 315 });
+      } else if (hasSrv) {
+        pos.set('server', { x: 824, y: 315 });
+      } else {
+        pos.set('external', { x: 824, y: 315 });
+      }
     } else if (hasCache && hasDb) {
       pos.set('cache', { x: 720, y: 215 });
       pos.set('db', { x: 882, y: 215 });
     } else if (hasCache && !hasDb) {
-      pos.set('cache', { x: 775, y: hasExt ? 140 : 215 });
+      pos.set('cache', { x: 775, y: hasExt || hasSrv ? 140 : 215 });
     } else if (!hasCache && hasDb) {
-      pos.set('db', { x: 810, y: hasExt ? 140 : 215 });
+      pos.set('db', { x: 810, y: hasExt || hasSrv ? 140 : 215 });
+    }
+    if (hasSrv && !(hasCache && hasDb)) {
+      pos.set('server', { x: 790, y: hasCache || hasDb ? 295 : 215 });
     }
     if (hasExt && !(hasCache && hasDb)) {
-      pos.set('external', { x: 785, y: hasCache || hasDb ? 300 : 215 });
+      pos.set('external', { x: 865, y: hasCache || hasDb || hasSrv ? 315 : 215 });
     }
 
     // Apply user-dragged overrides so pipes, packets, and defence gates follow live.
@@ -246,19 +274,21 @@ export function StageCanvas({
       edges.push({ id: `${from}->${to}`, from, to, a, b, ...(breakerNodeId ? { breakerNodeId } : {}) });
     };
 
-    const entryTarget = hasDns ? 'dns' : hasWaf ? 'waf' : hasLb ? 'lb' : undefined;
-    if (entryTarget) {
-      link('source', entryTarget);
-      if (hasDns && hasWaf) link('dns', 'waf');
-      if (hasWaf && hasLb) link('waf', 'lb');
-      if (hasDns && !hasWaf && hasLb) link('dns', 'lb');
+    const edgeChain: string[] = ['source'];
+    if (hasDns) edgeChain.push('dns');
+    if (hasWaf) edgeChain.push('waf');
+    if (hasTls) edgeChain.push('tls');
+    if (hasLb) edgeChain.push('lb');
+    for (let i = 0; i < edgeChain.length - 1; i += 1) {
+      link(edgeChain[i]!, edgeChain[i + 1]!);
     }
 
-    const apiUpstream = hasLb ? 'lb' : hasWaf ? 'waf' : hasDns ? 'dns' : 'source';
+    const apiUpstream = edgeChain[edgeChain.length - 1] ?? 'source';
     for (const api of apiNodes) {
       link(apiUpstream, api.id);
       if (hasCache) link(api.id, 'cache');
       else if (hasDb) link(api.id, 'db', 'db');
+      if (hasSrv) link(api.id, 'server', 'server');
       if (hasExt) link(api.id, 'external', 'external');
     }
     if (hasCache && hasDb) link('cache', 'db', 'db');
@@ -522,6 +552,7 @@ export function StageCanvas({
     (selectedNode.kind !== 'api' || apiNodes.length > 1);
 
   const dbNode = nodeMap.get('db');
+  const srvNode = nodeMap.get('server');
   const extNode = nodeMap.get('external');
   const cacheNode = nodeMap.get('cache');
 
@@ -673,6 +704,14 @@ export function StageCanvas({
             y={layout.pos.get('db')!.y}
             state={dbNode.breakerState}
             remainingS={dbNode.breakerOpenRemainingS ?? 0}
+          />
+        )}
+        {srvNode?.breakerState && layout.pos.get('server') && (
+          <BreakerGate
+            x={layout.pos.get('server')!.x - 78}
+            y={layout.pos.get('server')!.y}
+            state={srvNode.breakerState}
+            remainingS={srvNode.breakerOpenRemainingS ?? 0}
           />
         )}
         {extNode?.breakerState && layout.pos.get('external') && (
