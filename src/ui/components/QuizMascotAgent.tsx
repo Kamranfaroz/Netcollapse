@@ -861,6 +861,7 @@ export function QuizMascotAgent({
 
       if (transientMs !== undefined) {
         hoverClearTimerRef.current = window.setTimeout(() => {
+          hoverClearTimerRef.current = null;
           setSpeechFull((cur) => (cur === text ? '' : cur));
           setSpeechShown((cur) => (cur === text ? '' : cur));
         }, transientMs);
@@ -1456,18 +1457,26 @@ export function QuizMascotAgent({
   const handleHover = (e: React.PointerEvent<HTMLElement>) => {
     if (e.pointerType !== 'mouse' || isDragging) return;
     setIsHovered(true);
-    if (modeRef.current === 'learn') return;
     const cur = sceneRef.current;
     if (cur !== 'auditor-idle' && cur !== 'auditor-return') return;
-    playJudgeHoverSfx();
     setGaze('squint');
+    // Don't interrupt a line that is still typing out or within its read window.
+    if (
+      modeRef.current === 'learn' ||
+      rpgBusyRef.current ||
+      speechIntervalRef.current !== null ||
+      hoverClearTimerRef.current !== null
+    ) {
+      return;
+    }
+    playJudgeHoverSfx();
     say(pick(HOVER_LINES), 'auditor', 2600);
   };
 
   const handleLeave = () => {
     setIsHovered(false);
     if (sceneRef.current === 'auditor-idle' || sceneRef.current === 'auditor-return') {
-      setGaze('user');
+      setGaze(modeRef.current === 'learn' ? 'quiz' : 'user');
     }
   };
 
