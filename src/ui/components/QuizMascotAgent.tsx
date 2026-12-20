@@ -434,21 +434,41 @@ function pickOpenRoamingSpot(current: Pos, rng: () => number, preferNearby = fal
   return pool[Math.floor(rng() * pool.length)] ?? pool[0]!;
 }
 
+interface RpgAim {
+  /** Local pitch angle in degrees after horizontal mirroring (clamped so it stays clear of the head). */
+  angleDeg: number;
+  /** True when targeting to the left of the mascot; flips horizontally while keeping grip & sight upright. */
+  flipX: boolean;
+}
+
+function computeRpgAim(sx: number, sy: number, tx: number, ty: number): RpgAim {
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const flipX = dx < 0;
+  const rawDeg = (Math.atan2(dy, Math.abs(dx)) * 180) / Math.PI;
+  return {
+    angleDeg: Math.max(-42, Math.min(42, rawDeg)),
+    flipX,
+  };
+}
+
 function AuditorSprite({
   gaze,
   showScan,
   showCable,
   showRpg,
+  rpgAim = null,
   threatMode = 'none',
 }: {
   gaze: Gaze;
   showScan?: boolean;
   showCable?: boolean;
   showRpg?: boolean;
+  rpgAim?: RpgAim | null;
   threatMode?: 'none' | 'alert' | 'tls' | 'shielded';
 }) {
   const isMeme = gaze === 'meme-stare';
-  const eyeOffsetX = gaze === 'quiz' ? -1 : 0;
+  const eyeOffsetX = showRpg && rpgAim ? (rpgAim.flipX ? -1 : 1) : gaze === 'quiz' ? -1 : 0;
 
   return (
     <div className="quiz-3d-layers" aria-hidden="true">
@@ -591,21 +611,59 @@ function AuditorSprite({
           </g>
         )}
 
-        {showRpg && (
-          <g transform="translate(-4, -1)">
-            {/* Oversized dramatic pixel RPG launcher */}
-            <rect x={-3} y={11} width={20} height={6} fill="#090b0f" />
-            <rect x={-2} y={12} width={18} height={4} fill="#3f4d36" />
-            <rect x={-2} y={12} width={18} height={1} fill="#667d57" />
-            <rect x={-4} y={10} width={3} height={8} fill="#232836" />
-            <rect x={15} y={11} width={4} height={6} fill="#b83244" />
-            <rect x={17} y={12} width={3} height={4} fill="#e04f5f" />
-            <rect x={19} y={13} width={2} height={2} fill="#fde047" />
-            <rect x={5} y={16} width={3} height={3} fill="#2a2f3d" />
-            <rect x={10} y={16} width={2} height={3} fill="#2a2f3d" />
-            <rect x={-4} y={13} width={2} height={2} fill="#f59e0b" />
-          </g>
-        )}
+        {showRpg && (() => {
+          const flipX = rpgAim?.flipX ?? false;
+          const angle = rpgAim?.angleDeg ?? 0;
+          const txForm = `translate(12, 17.5) ${flipX ? 'scale(-1, 1)' : ''} rotate(${angle.toFixed(1)}) translate(-11, -14)`;
+          return (
+            <g transform={txForm}>
+              {/* Rear flared exhaust venturi + dark silhouette */}
+              <rect x={-4} y={10} width={3} height={8} fill="#090b0f" />
+              <rect x={-3} y={11} width={2} height={6} fill="#394055" />
+              <rect x={-3} y={11} width={1} height={2} fill="#6b7694" />
+              <rect x={-4} y={13} width={2} height={2} fill="#f59e0b" />
+              <rect x={-5} y={13.5} width={1} height={1} fill="#fde047" />
+
+              {/* Main olive-steel RPG-7 launch tube */}
+              <rect x={-1} y={11} width={17} height={6} fill="#090b0f" />
+              <rect x={0} y={12} width={15} height={4} fill="#3f5236" />
+              <rect x={0} y={12} width={15} height={1} fill="#728f61" />
+              <rect x={0} y={15} width={15} height={1} fill="#253220" />
+
+              {/* Mahogany wood heat-shield band */}
+              <rect x={4} y={11} width={5} height={6} fill="#090b0f" />
+              <rect x={5} y={12} width={3} height={4} fill="#7a4427" />
+              <rect x={5} y={12} width={3} height={1} fill="#b06b42" />
+
+              {/* Top flip-up iron sight & tiny blue optic glint */}
+              <rect x={9} y={8} width={4} height={4} fill="#090b0f" />
+              <rect x={10} y={9} width={2} height={2} fill="#464f69" />
+              <rect x={11} y={9} width={1} height={1} fill="#8fa6ec" />
+
+              {/* Dual vertical pistol grips */}
+              <rect x={3} y={16} width={3} height={4} fill="#090b0f" />
+              <rect x={4} y={17} width={1} height={2} fill="#5c3621" />
+              <rect x={10} y={16} width={3} height={4} fill="#090b0f" />
+              <rect x={11} y={17} width={1} height={2} fill="#3a4259" />
+
+              {/* Muzzle collar ring */}
+              <rect x={14} y={10} width={3} height={8} fill="#090b0f" />
+              <rect x={15} y={11} width={1} height={6} fill="#6b7694" />
+
+              {/* Classic protruding conical pixel RPG warhead */}
+              <rect x={17} y={12} width={2} height={4} fill="#090b0f" />
+              <rect x={17} y={13} width={2} height={2} fill="#c5cad6" />
+              <rect x={18} y={10} width={4} height={8} fill="#090b0f" />
+              <rect x={19} y={11} width={3} height={6} fill="#a81d34" />
+              <rect x={19} y={11} width={3} height={2} fill="#e04f5f" />
+              <rect x={22} y={11} width={2} height={6} fill="#090b0f" />
+              <rect x={22} y={12} width={2} height={4} fill="#ff2e4c" />
+              <rect x={24} y={13} width={2} height={2} fill="#090b0f" />
+              <rect x={24} y={13} width={1} height={2} fill="#fde047" />
+              <rect x={25} y={13.5} width={1} height={1} fill="#fff8cc" />
+            </g>
+          );
+        })()}
       </svg>
     </div>
   );
@@ -737,6 +795,7 @@ export function QuizMascotAgent({
   const [isHovered, setIsHovered] = useState(false);
   const [portalPhase, setPortalPhase] = useState<PortalPhase>('none');
   const [firingRpg, setFiringRpg] = useState(false);
+  const [rpgAim, setRpgAim] = useState<RpgAim | null>(null);
   const [fingerWag, setFingerWag] = useState(false);
   const [rocketState, setRocketState] = useState<{ x: number; y: number; angle: number } | null>(
     null,
@@ -1108,6 +1167,7 @@ export function QuizMascotAgent({
       }
       rpgBusyRef.current = false;
       setFiringRpg(false);
+      setRpgAim(null);
       setFingerWag(false);
       setRocketState(null);
       setBoomFx(null);
@@ -1597,8 +1657,15 @@ export function QuizMascotAgent({
     if (!targetId) return;
     const targetLabel = (targetEl.getAttribute('aria-label') ?? targetId).split(' (')[0] ?? targetId;
 
+    const initRect = targetEl.getBoundingClientRect();
+    const initSx = posRef.current.x + DOCK_W / 2;
+    const initSy = posRef.current.y + 42;
+    const initTx = initRect.left + initRect.width / 2;
+    const initTy = initRect.top + initRect.height / 2;
+
     rpgBusyRef.current = true;
     setControlsOpen(false);
+    setRpgAim(computeRpgAim(initSx, initSy, initTx, initTy));
     setFiringRpg(true);
     setGaze('squint');
     playRpgChargeSfx();
@@ -1612,6 +1679,7 @@ export function QuizMascotAgent({
     const detonate = (tx: number, ty: number) => {
       setRocketState(null);
       setFiringRpg(false);
+      setRpgAim(null);
       onBoomNodeRef.current?.(targetId);
       playRpgBoomSfx();
       boomSeqRef.current += 1;
@@ -1648,8 +1716,14 @@ export function QuizMascotAgent({
       const liveRect = targetEl.getBoundingClientRect();
       const tx = liveRect.left + liveRect.width / 2;
       const ty = liveRect.top + liveRect.height / 2;
-      const sx = posRef.current.x + DOCK_W / 2;
-      const sy = posRef.current.y + 42;
+      const cx = posRef.current.x + DOCK_W / 2;
+      const cy = posRef.current.y + 46;
+      const liveAim = computeRpgAim(cx, cy, tx, ty);
+      setRpgAim(liveAim);
+      const aimRad = Math.atan2(ty - cy, tx - cx);
+      // Spawn rocket cleanly from the launcher muzzle pointing toward the target.
+      const sx = cx + Math.cos(aimRad) * 32;
+      const sy = cy + Math.sin(aimRad) * 20;
 
       playRpgLaunchSfx();
       if (modeRef.current !== 'learn') {
@@ -1657,12 +1731,15 @@ export function QuizMascotAgent({
       }
 
       if (!reducedRef.current && auditorBtnRef.current) {
+        const rx = -Math.cos(aimRad) * 11;
+        const ry = -Math.sin(aimRad) * 6;
+        const tilt = liveAim.flipX ? -10 : 10;
         auditorBtnRef.current.animate(
           [
-            { transform: 'translateX(0) rotate(0deg)' },
-            { transform: 'translateX(10px) rotate(10deg)' },
-            { transform: 'translateX(-2px) rotate(-2deg)' },
-            { transform: 'translateX(0) rotate(0deg)' },
+            { transform: 'translate(0, 0) rotate(0deg)' },
+            { transform: `translate(${rx.toFixed(1)}px, ${ry.toFixed(1)}px) rotate(${tilt}deg)` },
+            { transform: `translate(${(-rx * 0.2).toFixed(1)}px, ${(-ry * 0.2).toFixed(1)}px) rotate(${(-tilt * 0.2).toFixed(1)}deg)` },
+            { transform: 'translate(0, 0) rotate(0deg)' },
           ],
           { duration: 320, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
         );
@@ -1753,16 +1830,29 @@ export function QuizMascotAgent({
           }}
           aria-hidden="true"
         >
-          <svg viewBox="0 0 24 10" width={34} height={14} shapeRendering="crispEdges">
-            <rect x={0} y={3} width={4} height={4} fill="#f59e0b" />
-            <rect x={1} y={4} width={3} height={2} fill="#fff4b8" />
-            <rect x={4} y={2} width={13} height={6} fill="#3f465e" />
-            <rect x={5} y={3} width={11} height={2} fill="#8b95b5" />
-            <rect x={4} y={1} width={3} height={2} fill="#2c3242" />
-            <rect x={4} y={7} width={3} height={2} fill="#2c3242" />
-            <rect x={17} y={1} width={4} height={8} fill="#b8102c" />
-            <rect x={21} y={3} width={3} height={4} fill="#ff2e4c" />
-            <rect x={22} y={4} width={2} height={2} fill="#fde047" />
+          <svg viewBox="0 0 32 14" width={44} height={19} shapeRendering="crispEdges">
+            {/* 3-layer stepped exhaust thruster plume */}
+            <rect x={0} y={5} width={6} height={4} fill="#ff2e4c" opacity={0.85} />
+            <rect x={2} y={5} width={6} height={4} fill="#f59e0b" />
+            <rect x={4} y={6} width={5} height={2} fill="#fff8cc" />
+            {/* Dark silhouette + angled stabilizer fins */}
+            <rect x={8} y={2} width={4} height={10} fill="#090b0f" />
+            <rect x={9} y={3} width={2} height={2} fill="#464f69" />
+            <rect x={9} y={9} width={2} height={2} fill="#2c3242" />
+            {/* Olive-steel fuselage */}
+            <rect x={9} y={4} width={12} height={6} fill="#090b0f" />
+            <rect x={10} y={5} width={10} height={4} fill="#3f5236" />
+            <rect x={10} y={5} width={10} height={1} fill="#728f61" />
+            <rect x={19} y={5} width={2} height={4} fill="#c5cad6" />
+            {/* Crimson & gold conical RPG warhead */}
+            <rect x={21} y={2} width={6} height={10} fill="#090b0f" />
+            <rect x={22} y={3} width={4} height={8} fill="#a81d34" />
+            <rect x={22} y={3} width={4} height={3} fill="#e04f5f" />
+            <rect x={26} y={4} width={3} height={6} fill="#090b0f" />
+            <rect x={26} y={5} width={3} height={4} fill="#ff2e4c" />
+            <rect x={29} y={6} width={3} height={2} fill="#090b0f" />
+            <rect x={29} y={6} width={2} height={2} fill="#fde047" />
+            <rect x={30} y={6.5} width={1} height={1} fill="#fff8cc" />
           </svg>
         </div>
       )}
@@ -1890,6 +1980,7 @@ export function QuizMascotAgent({
                   gaze={gaze}
                   showScan={scene === 'auditor-scan'}
                   showRpg={firingRpg}
+                  rpgAim={rpgAim}
                   threatMode={threatMode}
                 />
               </button>

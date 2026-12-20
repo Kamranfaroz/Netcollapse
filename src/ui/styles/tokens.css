@@ -3353,7 +3353,7 @@ body.reduced-motion * {
   position: fixed;
   top: 0;
   left: 0;
-  margin: -7px 0 0 -17px;
+  margin: -9.5px 0 0 -22px;
   pointer-events: none;
   z-index: 60;
   will-change: transform;
