@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="512" height="512" role="img" aria-label="NetCollapse logo">
+  <defs>
+    <linearGradient id="nc-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141c38" />
+      <stop offset="100%" stop-color="#0b0e18" />
+    </linearGradient>
+    <linearGradient id="nc-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8fa6ec" />
+      <stop offset="100%" stop-color="#2b48e0" />
+    </linearGradient>
+  </defs>
+  <!-- Framed obsidian-cobalt plate (zero-radius machined console aesthetic) -->
+  <rect x="0.5" y="0.5" width="31" height="31" fill="url(#nc-bg)" stroke="url(#nc-rim)" stroke-width="1" />
+  <line x1="1" y1="1.5" x2="31" y2="1.5" stroke="#c5d3ff" stroke-opacity="0.45" stroke-width="0.75" />
+  <!-- Left & right N pillars -->
+  <rect x="6.5" y="7" width="4.5" height="18" fill="#f2f4fb" />
+  <rect x="21" y="7" width="4.5" height="18" fill="#6f8bff" />
+  <!-- Diagonal network link split by a sharp collapse fracture -->
+  <polygon points="11,7 14.9,13.1 12.6,15.4 11,12.8" fill="#dce4ff" />
+  <polygon points="21,25 17.1,18.9 19.4,16.6 21,19.2" fill="#8fa6ec" />
+  <!-- Central stress packet / fracture spark -->
+  <rect x="13.9" y="13.9" width="4.2" height="4.2" transform="rotate(45 16 16)" fill="#ff3b5c" />
+  <rect x="14.9" y="14.9" width="2.2" height="2.2" transform="rotate(45 16 16)" fill="#fde047" />
+  <!-- Status micro-nodes -->
+  <rect x="6.5" y="7" width="4.5" height="2.4" fill="#4cc38a" />
+  <rect x="21" y="22.6" width="4.5" height="2.4" fill="#3b63d9" />
+</svg>

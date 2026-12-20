@@ -20,13 +20,13 @@ interface SelfTestResult {
   elapsedMs: number;
 }
 
-function runMm1SelfTest(): SelfTestResult {
+function runMm1SelfTest(seed: string): SelfTestResult {
   const t0 = performance.now();
   const mu = 100;
   const cases = [
-    { rho: 0.3, seeds: 2, warmupS: 10, runS: 120, tol: 0.1 },
-    { rho: 0.5, seeds: 2, warmupS: 10, runS: 140, tol: 0.1 },
-    { rho: 0.7, seeds: 3, warmupS: 15, runS: 200, tol: 0.1 },
+    { rho: 0.3, seeds: 3, warmupS: 15, runS: 160, tol: 0.1 },
+    { rho: 0.5, seeds: 3, warmupS: 15, runS: 180, tol: 0.1 },
+    { rho: 0.7, seeds: 4, warmupS: 20, runS: 240, tol: 0.1 },
   ];
 
   const rows: SelfTestRow[] = cases.map((c) => {
@@ -40,7 +40,7 @@ function runMm1SelfTest(): SelfTestResult {
     for (let s = 1; s <= c.seeds; s += 1) {
       const engine = new SimulationEngine(
         createSingleNodePreset({
-          seed: `selftest-${c.rho}-${s}`,
+          seed: `${seed || 'default'}-${c.rho}-${s}`,
           arrivalRate: lambda,
           serviceRate: mu,
           workers: 1,
@@ -84,7 +84,7 @@ function runMm1SelfTest(): SelfTestResult {
   };
 }
 
-export function SelfTestModal({ onClose }: { onClose: () => void }) {
+export function SelfTestModal({ seed, onClose }: { seed: string; onClose: () => void }) {
   const [result, setResult] = useState<SelfTestResult | null>(null);
   const [error, setError] = useState<string>('');
   const [running, setRunning] = useState<boolean>(true);
@@ -103,14 +103,14 @@ export function SelfTestModal({ onClose }: { onClose: () => void }) {
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
       try {
-        setResult(runMm1SelfTest());
+        setResult(runMm1SelfTest(seed));
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {
         setRunning(false);
       }
     }, 16);
-  }, []);
+  }, [seed]);
 
   useEffect(() => {
     execute();
@@ -141,7 +141,7 @@ export function SelfTestModal({ onClose }: { onClose: () => void }) {
       <div className="selftest-modal">
         <div className="panel-row" style={{ marginBottom: 8 }}>
           <strong style={{ fontFamily: 'var(--mono)', fontSize: 12, letterSpacing: '0.1em', color: 'var(--ac-2)' }}>
-            LIVE M/M/1 SELF-TEST &nbsp;·&nbsp; μ = 100 REQ/S
+            LIVE M/M/1 SELF-TEST &nbsp;·&nbsp; μ = 100 REQ/S &nbsp;·&nbsp; SEED: {seed || 'default'}
           </strong>
           <button type="button" className="sys-btn" style={{ height: 24 }} onClick={onClose}>
             ×

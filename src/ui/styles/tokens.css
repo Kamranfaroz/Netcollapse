@@ -153,6 +153,29 @@ select:focus-visible {
   transform: scale(0.95);
 }
 
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 180ms var(--ease-spring);
+}
+
+.brand-mark svg {
+  display: block;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .brand-btn:hover .brand-mark {
+    transform: translateY(-1px) scale(1.04);
+  }
+}
+
+.sys-input.is-dirty {
+  border-color: var(--warn);
+  color: #fde68a;
+}
+
 .brand-idx {
   position: relative;
   display: inline-flex;

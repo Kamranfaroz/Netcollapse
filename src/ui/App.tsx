@@ -88,6 +88,7 @@ export function App() {
   const [mode, setMode] = useState<AppMode>('sandbox');
   const [preset, setPreset] = useState<PresetKey>('ecommerce-checkout');
   const [seed, setSeed] = useState<string>('winter-2026');
+  const [activeSeed, setActiveSeed] = useState<string>('winter-2026');
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [speed, setSpeed] = useState<number>(1);
   const [baseRate, setBaseRate] = useState<number>(40);
@@ -220,6 +221,7 @@ export function App() {
       initBaseRateRef.current = cfg.arrivals[0]?.ratePerS ?? 40;
       setSelectedNodeId(null);
       setCustomDirty(false);
+      setActiveSeed(nextSeed);
       setBaseRate(cfg.arrivals[0]?.ratePerS ?? 40);
       setSnapshot(readSnapshot(engine));
     },
@@ -431,6 +433,7 @@ export function App() {
         setSelectedNodeId(null);
       }
       setCustomDirty(true);
+      setActiveSeed(seed);
       playUiAckSfx();
       setSnapshot(readSnapshot(engine));
     },
@@ -623,7 +626,7 @@ export function App() {
     const sampleTimeS = snapshot.history[sampleCount - 1]?.timeS ?? 0;
     if (mode !== 'sandbox' || !hasAnyDefenceOn || faultLogRef.current.length === 0) return undefined;
     if (sampleTimeS < 1 || sampleTimeS > 120) return undefined;
-    const baseCfg = buildPreset(preset, seed);
+    const baseCfg = buildPreset(preset, activeSeed);
     baseCfg.arrivals = [{ startS: 0, ratePerS: initBaseRateRef.current }];
     baseCfg.defences = {
       rateLimiter: baseCfg.defences.rateLimiter ? { ...baseCfg.defences.rateLimiter, enabled: false } : undefined,
@@ -649,7 +652,7 @@ export function App() {
     ghostEng.runUntil(sampleTimeS);
     return ghostEng.getHistory();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, preset, seed, hasAnyDefenceOn, sampleCount, faultLogVerRef.current]);
+  }, [mode, preset, activeSeed, hasAnyDefenceOn, sampleCount, faultLogVerRef.current]);
 
   return (
     <div
@@ -668,6 +671,7 @@ export function App() {
         speed={speed}
         onSpeedChange={setSpeed}
         seed={seed}
+        seedDirty={isLiveMode && mode !== 'learn' && seed !== activeSeed}
         onSeedChange={setSeed}
         onReset={() => resetSimulation()}
         simTimeS={snapshot.timeS}
@@ -908,7 +912,7 @@ export function App() {
         reducedMotion={reducedMotion}
       />
       <CustomCursor reducedMotion={reducedMotion} />
-      {selfTestOpen && <SelfTestModal onClose={handleCloseSelfTest} />}
+      {selfTestOpen && <SelfTestModal seed={activeSeed} onClose={handleCloseSelfTest} />}
       {pendingNav && (
         <ConfirmDialog
           title={mode === 'incident' ? 'Leave active incident quiz?' : 'Reset Custom Architect?'}

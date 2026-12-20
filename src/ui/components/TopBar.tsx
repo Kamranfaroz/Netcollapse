@@ -125,6 +125,7 @@ export interface TopBarProps {
   speed: number;
   onSpeedChange: (speed: number) => void;
   seed: string;
+  seedDirty?: boolean;
   onSeedChange: (seed: string) => void;
   onReset: () => void;
   simTimeS: number;
@@ -152,6 +153,7 @@ export function TopBar({
   speed,
   onSpeedChange,
   seed,
+  seedDirty = false,
   onSeedChange,
   onReset,
   simTimeS,
@@ -216,8 +218,37 @@ export function TopBar({
           title="Return to Sandbox home"
           aria-label="NetCollapse home"
         >
-          <span ref={brandBadgeRef} className="brand-idx" aria-hidden="true">
-            NC
+          <span ref={brandBadgeRef} className="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width={26} height={26} fill="none">
+              <defs>
+                <linearGradient id="nc-hdr-bg" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#172245" />
+                  <stop offset="100%" stopColor="#0b0e18" />
+                </linearGradient>
+                <linearGradient id="nc-hdr-rim" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#94abff" />
+                  <stop offset="100%" stopColor="#2b48e0" />
+                </linearGradient>
+              </defs>
+              <rect x={0.5} y={0.5} width={31} height={31} fill="url(#nc-hdr-bg)" stroke="url(#nc-hdr-rim)" strokeWidth={1} />
+              <line x1={1} y1={1.5} x2={31} y2={1.5} stroke="#c8d6ff" strokeOpacity={0.48} strokeWidth={0.75} />
+              <rect x={6.5} y={7} width={4.5} height={18} fill="#f2f4fb" />
+              <rect x={21} y={7} width={4.5} height={18} fill="#6f8bff" />
+              <polygon points="11,7 14.9,13.1 12.6,15.4 11,12.8" fill="#dce4ff" />
+              <polygon points="21,25 17.1,18.9 19.4,16.6 21,19.2" fill="#8fa6ec" />
+              <rect
+                className="brand-spark"
+                x={13.9}
+                y={13.9}
+                width={4.2}
+                height={4.2}
+                transform="rotate(45 16 16)"
+                fill="#ff3b5c"
+              />
+              <rect x={14.9} y={14.9} width={2.2} height={2.2} transform="rotate(45 16 16)" fill="#fde047" />
+              <rect x={6.5} y={7} width={4.5} height={2.4} fill="#4cc38a" />
+              <rect x={21} y={22.6} width={4.5} height={2.4} fill="#3b63d9" />
+            </svg>
           </span>
           <span className="brand-word">
             <span className="brand-net">NET</span>
@@ -334,17 +365,27 @@ export function TopBar({
                 id="nc-seed-input"
                 name="seed"
                 type="text"
-                className="sys-input tabular"
+                className={`sys-input tabular ${seedDirty ? 'is-dirty' : ''}`}
                 aria-label="PRNG Seed"
                 value={seed}
                 placeholder="seed"
+                title={
+                  seedDirty
+                    ? 'Pending seed change — press Enter or click RESET to apply'
+                    : 'PRNG seed — press Enter or click RESET to apply'
+                }
                 onChange={(e) => onSeedChange(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') onReset();
                 }}
               />
-              <button type="button" className="sys-btn" onClick={onReset} title="Reset (R)">
-                RESET
+              <button
+                type="button"
+                className={`sys-btn ${seedDirty ? 'active' : ''}`}
+                onClick={onReset}
+                title={seedDirty ? 'Apply new seed and reset (R)' : 'Reset (R)'}
+              >
+                {seedDirty ? 'APPLY' : 'RESET'}
               </button>
             </>
           )}
