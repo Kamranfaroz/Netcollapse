@@ -10,6 +10,8 @@ export interface StealerCharacterProps {
   targetY: number;
   targetLabel: string;
   defenseState: StealerDefenseState;
+  tlsDown?: boolean;
+  wafDown?: boolean;
   showBubbles: boolean;
   reducedMotion: boolean;
   draggable?: boolean;
@@ -28,6 +30,8 @@ export function StealerCharacter({
   targetY,
   targetLabel,
   defenseState,
+  tlsDown = false,
+  wafDown = false,
   showBubbles,
   reducedMotion,
   draggable = false,
@@ -56,13 +60,23 @@ export function StealerCharacter({
     ? 'WAF blocked my keys!'
     : isTlsShielded
       ? "TLS encrypted! Can't read!"
-      : 'No Auth TLS! Reading passwords!';
+      : tlsDown && wafDown
+        ? 'WAF & TLS down! Reading!'
+        : tlsDown
+          ? 'Auth TLS down! Reading pwds!'
+          : wafDown
+            ? 'WAF down! Reading passwords!'
+            : 'No Auth TLS! Reading passwords!';
   const bubbleW = Math.max(122, bubbleText.length * 5.6 + 14);
   const statusTag = isWafBlocked
     ? 'BLOCKED BY WAF'
     : isTlsShielded
       ? 'STOPPED BY TLS'
-      : `READING · ${targetLabel.toUpperCase()}`;
+      : tlsDown
+        ? 'TLS DOWN · READING'
+        : wafDown
+          ? 'WAF DOWN · READING'
+          : `READING · ${targetLabel.toUpperCase()}`;
 
   useEffect(() => {
     if (tapBurst === 0 || reducedMotion || !bodyRef.current) return;

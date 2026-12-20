@@ -10,6 +10,7 @@ import {
   computeNodeStress,
   computeNodeVisualState,
   computeSystemTier,
+  isNodeUp,
   NODE_PALETTES,
 } from '../stress';
 
@@ -90,5 +91,13 @@ describe('UI Stress Mapping & Visual State', () => {
         expect(vis.stress).toBeLessThanOrEqual(1);
       }
     }
+  });
+
+  it('reports nodes as up only when not crashed, booting, draining, or missing', () => {
+    expect(isNodeUp(undefined)).toBe(false);
+    expect(isNodeUp(makeNode({ status: 'ok' }))).toBe(true);
+    expect(isNodeUp(makeNode({ status: 'crashed' }))).toBe(false);
+    expect(isNodeUp(makeNode({ status: 'booting' }))).toBe(false);
+    expect(isNodeUp(makeNode({ status: 'draining' }))).toBe(false);
   });
 });

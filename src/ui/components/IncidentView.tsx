@@ -21,7 +21,7 @@ import {
   type VisualPacketEvent,
 } from '../../sim';
 import { playSimEventSfx, playTierWarningSfx, playUiAckSfx, unlockSfx } from '../sfx';
-import { computeSystemTier, type StressTier } from '../stress';
+import { computeSystemTier, isNodeUp, type StressTier } from '../stress';
 import { ConfirmDialog } from './ConfirmDialog';
 import { StageCanvas } from './StageCanvas';
 import { TelemetryDock } from './TelemetryDock';
@@ -416,9 +416,9 @@ export function IncidentView({
     phase !== 'briefing' &&
     phase !== 'complete' &&
     liveFaultEvents.some((ev) => ev.kind === 'ddos');
-  const incidentHasTls = sample.nodes.some((n) => n.kind === 'encryption');
+  const incidentHasTls = isNodeUp(sample.nodes.find((n) => n.kind === 'encryption'));
   const incidentWafEnabled = Boolean(
-    def.waf?.enabled && sample.nodes.some((n) => n.kind === 'waf'),
+    def.waf?.enabled && isNodeUp(sample.nodes.find((n) => n.kind === 'waf')),
   );
 
   useEffect(() => {
@@ -631,7 +631,7 @@ export function IncidentView({
           incidentCallouts={phase !== 'briefing' && phase !== 'complete' ? incidentCallouts : undefined}
           credStuffingActive={incidentCredStuffing}
           ddosActive={incidentDdos}
-          wafEnabled={incidentWafEnabled}
+          wafEnabled={Boolean(def.waf?.enabled)}
           pendingPacketsRef={pendingPacketsRef}
           isPlaying={isPlaying}
         />

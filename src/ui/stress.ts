@@ -36,6 +36,15 @@ export function getNodePalette(kind: NodeKind, tier: StressTier): PixelPalette {
   return NODE_PALETTES[kind];
 }
 
+export function isNodeUp(node: Pick<NodeMetricsSnapshot, 'status'> | undefined): boolean {
+  return (
+    node !== undefined &&
+    node.status !== 'crashed' &&
+    node.status !== 'booting' &&
+    node.status !== 'draining'
+  );
+}
+
 export function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(1, value));

@@ -8,6 +8,7 @@ export interface BotnetCharacterProps {
   targetY: number;
   targetLabel: string;
   blocked: boolean;
+  wafDown?: boolean;
   showBubbles: boolean;
   reducedMotion: boolean;
   draggable?: boolean;
@@ -26,6 +27,7 @@ export function BotnetCharacter({
   targetY,
   targetLabel,
   blocked,
+  wafDown = false,
   showBubbles,
   reducedMotion,
   draggable = false,
@@ -45,9 +47,17 @@ export function BotnetCharacter({
   const sx = x + (dx / dist) * 18;
   const sy = y + (dy / dist) * 14 + 2;
 
-  const bubbleText = blocked ? 'WAF dropping my bots!' : 'Flooding fake bot traffic!';
+  const bubbleText = blocked
+    ? 'WAF dropping my bots!'
+    : wafDown
+      ? 'WAF crashed! Flooding through!'
+      : 'Flooding fake bot traffic!';
   const bubbleW = Math.max(122, bubbleText.length * 5.6 + 14);
-  const statusTag = blocked ? 'BLOCKED BY WAF' : `DDOS → ${targetLabel.toUpperCase()}`;
+  const statusTag = blocked
+    ? 'BLOCKED BY WAF'
+    : wafDown
+      ? 'WAF DOWN · DDOS'
+      : `DDOS → ${targetLabel.toUpperCase()}`;
 
   useEffect(() => {
     if (tapBurst === 0 || reducedMotion || !bodyRef.current) return;

@@ -1218,16 +1218,16 @@ export function QuizMascotAgent({
         speakThreat(ATTACK_BLOCKED_LINES[key], 'squint');
       } else {
         const who = hasCredStuffing && hasDdos ? 'Attacks are' : hasCredStuffing ? 'Stealer is' : 'Botnet is';
-        speakThreat(`WAF dropped! ${who} getting through!`, 'wide');
+        speakThreat(`WAF offline! ${who} getting through!`, 'wide');
       }
       return;
     }
 
     if (tlsToggled) {
       if (hasTls) {
-        speakThreat('Auth TLS added! Stealer can no longer read passwords!', 'squint');
+        speakThreat('Auth TLS active! Stealer can no longer read passwords!', 'squint');
       } else {
-        speakThreat('Auth TLS removed! Stealer can read plaintext passwords!', 'wide');
+        speakThreat('Auth TLS offline! Stealer can read plaintext passwords!', 'wide');
       }
       return;
     }

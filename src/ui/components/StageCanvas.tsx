@@ -11,7 +11,7 @@ import {
   type StagePoint,
 } from '../placement';
 import { playInvalidPlacementSfx } from '../sfx';
-import { computeNodeVisualState } from '../stress';
+import { computeNodeVisualState, isNodeUp } from '../stress';
 import { BotnetCharacter } from './BotnetCharacter';
 import { RangeSlider } from './Controls';
 import { NodeCharacter } from './NodeCharacter';
@@ -799,8 +799,8 @@ export function StageCanvas({
           />
         )}
 
-        {/* Cache Coalescing Latch Badge */}
-        {cacheCoalescing && cacheNode && layout.pos.get('cache') && !incidentCallouts?.has('cache') && (
+        {/* Cache Coalescing Latch Badge (only while Cache is alive) */}
+        {cacheCoalescing && isNodeUp(cacheNode) && layout.pos.get('cache') && !incidentCallouts?.has('cache') && (
           <g transform={`translate(${layout.pos.get('cache')!.x - 32}, ${layout.pos.get('cache')!.y - 54})`}>
             <rect x={0} y={0} width={64} height={14} fill="#1a1e29" stroke="#8fa6ec" strokeWidth={1} />
             <text
@@ -929,20 +929,24 @@ export function StageCanvas({
           if (!sourcePos) return null;
           const wafPos = layout.pos.get('waf');
           const dnsPos = layout.pos.get('dns');
-          const blocked = Boolean(wafEnabled && wafPos);
+          const wafUp = isNodeUp(nodeMap.get('waf'));
+          const blocked = Boolean(wafEnabled && wafPos && wafUp);
+          const wafDown = Boolean(wafEnabled && wafPos && !wafUp);
           const fallbackNode =
             sample.nodes.find((n) => n.id === 'lb') ??
             sample.nodes.find((n) => n.kind === 'api') ??
             sample.nodes[0];
           const fallbackPos = fallbackNode ? layout.pos.get(fallbackNode.id) : undefined;
-          const targetPos =
-            blocked && wafPos
-              ? wafPos
-              : dnsPos ?? wafPos ?? fallbackPos;
+          const targetPos = blocked && wafPos
+            ? wafPos
+            : wafDown
+              ? (fallbackPos ?? dnsPos ?? wafPos)
+              : (dnsPos ?? wafPos ?? fallbackPos);
           if (!targetPos) return null;
-          const targetLabel =
-            blocked && wafPos
-              ? 'WAF'
+          const targetLabel = blocked && wafPos
+            ? 'WAF'
+            : wafDown
+              ? (fallbackNode?.label ?? 'API')
               : dnsPos
                 ? 'DNS'
                 : wafPos
@@ -959,6 +963,7 @@ export function StageCanvas({
               targetY={targetPos.y}
               targetLabel={targetLabel}
               blocked={blocked}
+              wafDown={wafDown}
               showBubbles={showBubbles}
               reducedMotion={reducedMotion}
               draggable
@@ -976,16 +981,23 @@ export function StageCanvas({
           if (!sourcePos) return null;
           const wafPos = layout.pos.get('waf');
           const tlsPos = layout.pos.get('tls');
-          const explicitTargetPos = stealerTargetId ? layout.pos.get(stealerTargetId) : undefined;
-          const wafBlocked = Boolean(wafEnabled && wafPos);
-          const tlsShielded = Boolean(!wafBlocked && tlsPos);
+          const wafUp = isNodeUp(nodeMap.get('waf'));
+          const tlsUp = isNodeUp(nodeMap.get('tls'));
+          const explicitNode = stealerTargetId ? nodeMap.get(stealerTargetId) : undefined;
+          const explicitTargetPos =
+            stealerTargetId && isNodeUp(explicitNode) ? layout.pos.get(stealerTargetId) : undefined;
+          const wafBlocked = Boolean(wafEnabled && wafPos && wafUp);
+          const tlsShielded = Boolean(!wafBlocked && tlsPos && tlsUp);
+          const wafDown = Boolean(wafEnabled && wafPos && !wafUp);
+          const tlsDown = Boolean(tlsPos && !tlsUp);
           const defenseState = wafBlocked
             ? 'waf-blocked'
             : tlsShielded
               ? 'tls-shielded'
               : 'unprotected';
           const fallbackNode =
-            sample.nodes.find((n) => n.id === 'lb') ??
+            sample.nodes.find((n) => n.id === 'lb' && isNodeUp(n)) ??
+            sample.nodes.find((n) => n.kind === 'api' && isNodeUp(n)) ??
             sample.nodes.find((n) => n.kind === 'api') ??
             sample.nodes[0];
           const fallbackPos = fallbackNode ? layout.pos.get(fallbackNode.id) : undefined;
@@ -993,17 +1005,15 @@ export function StageCanvas({
             ? wafPos
             : tlsShielded && tlsPos
               ? tlsPos
-              : explicitTargetPos ?? wafPos ?? fallbackPos;
+              : explicitTargetPos ?? fallbackPos ?? (wafUp ? wafPos : undefined) ?? tlsPos;
           if (!targetPos) return null;
           const targetLabel = wafBlocked && wafPos
             ? 'WAF'
             : tlsShielded && tlsPos
               ? (nodeMap.get('tls')?.label ?? 'TLS')
-              : stealerTargetId && explicitTargetPos
-                ? (nodeMap.get(stealerTargetId)?.label ?? stealerTargetId)
-                : wafPos
-                  ? 'WAF'
-                  : (fallbackNode?.label ?? 'API');
+              : explicitTargetPos && explicitNode
+                ? explicitNode.label
+                : (fallbackNode?.label ?? 'API');
           const sx = Math.max(78, Math.min(280, (sourcePos.x + (wafPos?.x ?? sourcePos.x + 110)) * 0.5));
           const sy = sourcePos.y > 260 ? Math.max(76, sourcePos.y - 120) : Math.min(350, sourcePos.y + 124);
           const stealerPos = customPositions.stealer ?? { x: sx, y: sy };
@@ -1015,6 +1025,8 @@ export function StageCanvas({
               targetY={targetPos.y}
               targetLabel={targetLabel}
               defenseState={defenseState}
+              tlsDown={tlsDown}
+              wafDown={wafDown}
               showBubbles={showBubbles}
               reducedMotion={reducedMotion}
               draggable

@@ -26,7 +26,7 @@ import {
   setSfxEnabled,
   unlockSfx,
 } from './sfx';
-import { computeNodeVisualState, computeSystemTier, type StressTier } from './stress';
+import { computeNodeVisualState, computeSystemTier, isNodeUp, type StressTier } from './stress';
 import { ChaosPanel } from './components/ChaosPanel';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { CustomCursor } from './components/CustomCursor';
@@ -515,11 +515,16 @@ export function App() {
   const stealerFault = snapshot.faults.find((f) => f.kind === 'cred-stuffing');
   const hasCredStuffing = Boolean(stealerFault);
   const stealerTargetId = stealerFault?.nodeId ?? null;
-  const wafEnabled = nodeIds.has('waf') && Boolean(snapshot.defences.waf?.enabled);
+  const wafNode = snapshot.latest.nodes.find((n) => n.kind === 'waf');
+  const tlsNode = snapshot.latest.nodes.find((n) => n.kind === 'encryption');
+  const wafUp = isNodeUp(wafNode);
+  const tlsUp = isNodeUp(tlsNode);
+  const wafConfigEnabled = Boolean(snapshot.defences.waf?.enabled);
+  const wafEffective = wafUp && wafConfigEnabled;
   const mascotCredStuffing = mode === 'incident' ? incidentAttack.credStuffing : hasCredStuffing;
   const mascotDdos = mode === 'incident' ? incidentAttack.ddos : hasDdos;
-  const mascotWafEnabled = mode === 'incident' ? incidentAttack.wafEnabled : wafEnabled;
-  const mascotHasTls = mode === 'incident' ? incidentAttack.hasTls : nodeIds.has('tls');
+  const mascotWafEnabled = mode === 'incident' ? incidentAttack.wafEnabled : wafEffective;
+  const mascotHasTls = mode === 'incident' ? incidentAttack.hasTls : tlsUp;
   const systemTier = computeSystemTier(snapshot.latest.nodes, baselineP95Ms);
 
   // Pick the highest-priority stressed/crashed node for live mascot reactions.
@@ -588,7 +593,9 @@ export function App() {
               hasDb={nodeIds.has('db')}
               hasServer={nodeIds.has('server')}
               hasExternal={nodeIds.has('external')}
-              hasWafOn={Boolean(snapshot.defences.waf?.enabled)}
+              hasWafOn={wafConfigEnabled}
+              hasWafUp={wafUp}
+              hasTlsUp={tlsUp}
               hasRlOn={Boolean(snapshot.defences.rateLimiter?.enabled)}
               onToggleNode={handleToggleCustomNode}
               onAddApiNode={handleAddApiNode}
@@ -678,7 +685,7 @@ export function App() {
               credStuffingActive={hasCredStuffing}
               stealerTargetId={stealerTargetId}
               ddosActive={hasDdos}
-              wafEnabled={wafEnabled}
+              wafEnabled={wafConfigEnabled}
               pendingPacketsRef={pendingPacketsRef}
               isPlaying={isPlaying}
             />

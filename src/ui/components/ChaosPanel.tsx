@@ -18,6 +18,8 @@ export interface ChaosPanelProps {
   hasServer?: boolean;
   hasExternal: boolean;
   hasWafOn?: boolean;
+  hasWafUp?: boolean;
+  hasTlsUp?: boolean;
   hasRlOn?: boolean;
   onToggleNode?: (kind: Exclude<NodeKind, 'source' | 'api'>) => void;
   onAddApiNode?: () => void;
@@ -46,6 +48,8 @@ export function ChaosPanel({
   hasServer = false,
   hasExternal,
   hasWafOn = false,
+  hasWafUp = true,
+  hasTlsUp = true,
   hasRlOn = false,
   onToggleNode,
   onAddApiNode,
@@ -160,49 +164,59 @@ export function ChaosPanel({
               <span>{hasExternal ? 'ON' : 'OFF'}</span>
             </button>
           </div>
-          {onInjectCredStuffing && (
-            <div className="custom-stealer-strip">
-              <div className="custom-stealer-head">
-                <span>STEALER TARGET</span>
-                <span className="tabular">
-                  DEF:{' '}
-                  <em className={hasWaf && hasWafOn ? 'is-on' : ''}>WAF</em> ·{' '}
-                  <em className={hasTls ? 'is-on' : ''}>TLS</em> ·{' '}
-                  <em className={hasRlOn ? 'is-on' : ''}>RL</em>
-                </span>
+          {onInjectCredStuffing && (() => {
+            const wafActive = hasWaf && hasWafOn && hasWafUp;
+            const wafDown = hasWaf && hasWafOn && !hasWafUp;
+            const tlsActive = hasTls && hasTlsUp;
+            const tlsDown = hasTls && !hasTlsUp;
+            const noteCls = wafActive ? 'is-waf' : tlsActive ? 'is-tls' : 'is-exposed';
+            const noteText = wafActive
+              ? 'WAF blocking stealer at edge'
+              : tlsActive
+                ? wafDown
+                  ? 'WAF crashed — Auth TLS still stops reading'
+                  : 'Auth TLS stops plaintext reading'
+                : tlsDown
+                  ? 'Auth TLS crashed — stealer can read passwords!'
+                  : wafDown
+                    ? 'WAF crashed — stealer can read passwords!'
+                    : 'No Auth TLS — stealer can read passwords!';
+            return (
+              <div className="custom-stealer-strip">
+                <div className="custom-stealer-head">
+                  <span>STEALER TARGET</span>
+                  <span className="tabular">
+                    DEF:{' '}
+                    <em className={wafActive ? 'is-on' : ''}>WAF</em> ·{' '}
+                    <em className={tlsActive ? 'is-on' : ''}>TLS</em> ·{' '}
+                    <em className={hasRlOn ? 'is-on' : ''}>RL</em>
+                  </span>
+                </div>
+                <div className="custom-stealer-targets">
+                  {[
+                    { id: 'tls', label: 'TLS', show: hasTls },
+                    { id: 'waf', label: 'WAF', show: hasWaf },
+                    { id: 'api-1', label: 'API-1', show: apiCount > 0 },
+                    { id: 'server', label: 'SRV', show: hasServer },
+                    { id: 'db', label: 'DB', show: hasDb },
+                  ]
+                    .filter((t) => t.show)
+                    .map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className="sys-btn danger"
+                        style={{ height: 22, padding: '0 6px', fontSize: 9 }}
+                        onClick={() => fire(`cred-${t.id}`, () => onInjectCredStuffing(t.id))}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                </div>
+                <div className={`custom-stealer-note ${noteCls}`}>{noteText}</div>
               </div>
-              <div className="custom-stealer-targets">
-                {[
-                  { id: 'tls', label: 'TLS', show: hasTls },
-                  { id: 'waf', label: 'WAF', show: hasWaf },
-                  { id: 'api-1', label: 'API-1', show: apiCount > 0 },
-                  { id: 'server', label: 'SRV', show: hasServer },
-                  { id: 'db', label: 'DB', show: hasDb },
-                ]
-                  .filter((t) => t.show)
-                  .map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      className="sys-btn danger"
-                      style={{ height: 22, padding: '0 6px', fontSize: 9 }}
-                      onClick={() => fire(`cred-${t.id}`, () => onInjectCredStuffing(t.id))}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-              </div>
-              <div
-                className={`custom-stealer-note ${hasWaf && hasWafOn ? 'is-waf' : hasTls ? 'is-tls' : 'is-exposed'}`}
-              >
-                {hasWaf && hasWafOn
-                  ? 'WAF blocking stealer at edge'
-                  : hasTls
-                    ? 'Auth TLS stops plaintext reading'
-                    : 'No Auth TLS — stealer can read passwords!'}
-              </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       )}
 
