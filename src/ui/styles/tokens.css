@@ -80,6 +80,8 @@ body {
   font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  caret-color: transparent;
+  user-select: none;
 }
 
 button,
@@ -87,6 +89,13 @@ input,
 select {
   font-family: inherit;
   color: inherit;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  caret-color: var(--tx);
+  user-select: text;
 }
 
 button:focus-visible,
