@@ -191,6 +191,19 @@ export function playHoverSfx(kind: NodeKind): void {
   }
 }
 
+/** Original resonant shield-ring hover cue reserved for non-WAF-node chrome (logo, menus). */
+export function playLegacyWafHoverSfx(): void {
+  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+  if (now - lastHoverMs < 130) return;
+  const ctx = getContext(false);
+  if (!ctx) return;
+  lastHoverMs = now;
+  playTone(ctx, 'square', 220, 220, 0, 0.034, 0.34);
+  playNoiseBurst(ctx, 'bandpass', 2400, 7, 0, 0.048, 0.32);
+  playTone(ctx, 'triangle', 980, 980, 0.008, 0.145, 0.28);
+  playTone(ctx, 'sine', 1480, 1480, 0.008, 0.135, 0.2);
+}
+
 /**
  * Distinct chiptune tap SFX matched to each mascot's signature animation.
  */

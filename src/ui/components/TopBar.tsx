@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
-import { playHoverSfx, playUiAckSfx, unlockSfx } from '../sfx';
+import { playHoverSfx, playLegacyWafHoverSfx, playUiAckSfx, unlockSfx } from '../sfx';
 import { CustomSelect, type SelectOption } from './Controls';
 
 export type AppMode = 'sandbox' | 'custom' | 'learn' | 'incident' | 'replay';
@@ -215,7 +215,7 @@ export function TopBar({
           className={`brand-btn ${reducedMotion ? 'is-reduced' : ''}`}
           onClick={handleGoHome}
           onPointerEnter={(e) => {
-            if (e.pointerType === 'mouse') playHoverSfx('waf');
+            if (e.pointerType === 'mouse') playLegacyWafHoverSfx();
           }}
           title="Return to Sandbox home"
           aria-label="NetCollapse home"
@@ -328,7 +328,9 @@ export function TopBar({
                     style={itemStyle}
                     className={`mode-menu-item ${isActive ? 'is-active' : ''}`}
                     onPointerEnter={(e) => {
-                      if (e.pointerType === 'mouse') playHoverSfx(item.sfxKind);
+                      if (e.pointerType !== 'mouse') return;
+                      if (item.sfxKind === 'waf') playLegacyWafHoverSfx();
+                      else playHoverSfx(item.sfxKind);
                     }}
                     onClick={() => {
                       playUiAckSfx();
