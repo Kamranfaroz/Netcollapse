@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { playHoverSfx, playUiAckSfx, unlockSfx } from '../sfx';
 import { CustomSelect, type SelectOption } from './Controls';
 
@@ -18,18 +18,99 @@ const PRESET_OPTIONS: readonly SelectOption<PresetKey>[] = [
   { value: 'read-heavy-catalog', label: 'Read-Heavy Catalog', meta: '4 nodes · cache-first' },
 ];
 
+type ModeIconProps = {
+  mode: AppMode;
+  size?: number;
+};
+
+function ModeIcon({ mode, size = 15 }: ModeIconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width={size}
+      height={size}
+      fill="none"
+      aria-hidden="true"
+      className="mode-svg"
+    >
+      {mode === 'sandbox' && (
+        <>
+          <rect x={1.5} y={2.5} width={13} height={11} rx={1} stroke="currentColor" strokeWidth={1.35} />
+          <polyline
+            points="3.4,8.6 5.6,8.6 6.9,5.1 9.1,10.9 10.3,8.6 12.6,8.6"
+            stroke="currentColor"
+            strokeWidth={1.35}
+            strokeLinecap="square"
+            strokeLinejoin="miter"
+          />
+        </>
+      )}
+      {mode === 'custom' && (
+        <>
+          <path
+            d="M6.2 4.3H9.8M4.1 6.4L7.1 9.8M11.9 6.4L8.9 9.8"
+            stroke="currentColor"
+            strokeWidth={1.25}
+          />
+          <rect x={2} y={2.2} width={4.2} height={4.2} stroke="currentColor" strokeWidth={1.3} />
+          <rect x={9.8} y={2.2} width={4.2} height={4.2} stroke="currentColor" strokeWidth={1.3} />
+          <rect x={5.9} y={9.8} width={4.2} height={4.2} fill="currentColor" />
+        </>
+      )}
+      {mode === 'learn' && (
+        <>
+          <circle cx={8} cy={8} r={5.9} stroke="currentColor" strokeWidth={1.35} />
+          <path
+            d="M8 3.6L9.1 6.9L12.4 8L9.1 9.1L8 12.4L6.9 9.1L3.6 8L6.9 6.9Z"
+            fill="currentColor"
+          />
+        </>
+      )}
+      {mode === 'incident' && (
+        <>
+          <path
+            d="M8 1.6L13.4 3.6V7.6C13.4 11 11.1 13.4 8 14.5C4.9 13.4 2.6 11 2.6 7.6V3.6L8 1.6Z"
+            stroke="currentColor"
+            strokeWidth={1.35}
+            strokeLinejoin="miter"
+          />
+          <path d="M8.9 4.5L6 8.6H8.2L7.1 11.8L10 7.7H7.8L8.9 4.5Z" fill="currentColor" />
+        </>
+      )}
+      {mode === 'replay' && (
+        <>
+          <path
+            d="M3.2 8A4.8 4.8 0 1 1 5.2 11.9"
+            stroke="currentColor"
+            strokeWidth={1.35}
+            strokeLinecap="square"
+          />
+          <path
+            d="M1.6 6.4L3.2 8.4L5.2 6.8"
+            stroke="currentColor"
+            strokeWidth={1.3}
+            strokeLinecap="square"
+            strokeLinejoin="miter"
+          />
+          <path d="M7.2 5.9L10.6 8L7.2 10.1Z" fill="currentColor" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 const MODE_OPTIONS: ReadonlyArray<{
   mode: AppMode;
   label: string;
   shortLabel: string;
   meta: string;
-  accent?: 'amber' | 'ok';
+  sfxKind: 'api' | 'lb' | 'dns' | 'waf' | 'cache';
 }> = [
-  { mode: 'sandbox', label: 'Sandbox Lab', shortLabel: 'Sandbox', meta: 'Live chaos & defences' },
-  { mode: 'custom', label: '◆ Custom Architect', shortLabel: '◆ Custom', meta: 'Build, tune & arrange nodes', accent: 'amber' },
-  { mode: 'learn', label: '✦ Guided Tour', shortLabel: '✦ Learn', meta: 'Mascot teaches every part', accent: 'ok' },
-  { mode: 'incident', label: 'Incident Commander', shortLabel: 'Incident', meta: 'Scored outage quizzes' },
-  { mode: 'replay', label: 'Traffic Replay', shortLabel: 'Replay', meta: 'HAR / access-log forensics' },
+  { mode: 'sandbox', label: 'Sandbox Lab', shortLabel: 'Sandbox', meta: 'Live chaos & defences', sfxKind: 'api' },
+  { mode: 'custom', label: 'Custom Architect', shortLabel: 'Custom', meta: 'Build, tune & arrange nodes', sfxKind: 'lb' },
+  { mode: 'learn', label: 'Guided Tour', shortLabel: 'Learn', meta: 'Mascot teaches every part', sfxKind: 'dns' },
+  { mode: 'incident', label: 'Incident Commander', shortLabel: 'Incident', meta: 'Scored outage quizzes', sfxKind: 'waf' },
+  { mode: 'replay', label: 'Traffic Replay', shortLabel: 'Replay', meta: 'HAR / access-log forensics', sfxKind: 'cache' },
 ];
 
 export interface TopBarProps {
@@ -147,16 +228,13 @@ export function TopBar({
         <div ref={menuRef} className={`mode-menu ${menuOpen ? 'is-open' : ''}`}>
           <button
             type="button"
-            className={`mode-menu-trigger ${activeModeMeta.accent ? `accent-${activeModeMeta.accent}` : ''}`}
+            className="mode-menu-trigger"
+            data-mode={mode}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((o) => !o)}
           >
-            <svg viewBox="0 0 14 12" width={12} height={10} aria-hidden="true">
-              <rect x={0} y={1} width={14} height={1.6} fill="currentColor" />
-              <rect x={0} y={5.2} width={14} height={1.6} fill="currentColor" />
-              <rect x={0} y={9.4} width={14} height={1.6} fill="currentColor" />
-            </svg>
+            <ModeIcon mode={mode} size={13} />
             <span>{activeModeMeta.shortLabel}</span>
             <svg className="preset-dd-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true">
               <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" strokeWidth={1.5} strokeLinecap="square" />
@@ -166,22 +244,35 @@ export function TopBar({
           {menuOpen && (
             <div className="mode-menu-pop" role="menu" aria-label="Modes">
               <div className="mode-menu-sec">MODES</div>
-              {MODE_OPTIONS.map((item) => {
+              {MODE_OPTIONS.map((item, idx) => {
                 const isActive = mode === item.mode;
+                const itemStyle = { '--item-idx': idx } as CSSProperties;
                 return (
                   <button
                     key={item.mode}
                     type="button"
                     role="menuitemradio"
                     aria-checked={isActive}
-                    className={`mode-menu-item ${isActive ? 'is-active' : ''} ${item.accent ? `accent-${item.accent}` : ''}`}
+                    data-mode={item.mode}
+                    style={itemStyle}
+                    className={`mode-menu-item ${isActive ? 'is-active' : ''}`}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') playHoverSfx(item.sfxKind);
+                    }}
                     onClick={() => {
+                      playUiAckSfx();
                       onModeChange(item.mode);
                       setMenuOpen(false);
                     }}
                   >
-                    <span className="mode-menu-item-title">{item.label}</span>
-                    <span className="mode-menu-item-meta">{item.meta}</span>
+                    <span className="mode-menu-icon" aria-hidden="true">
+                      <ModeIcon mode={item.mode} size={15} />
+                    </span>
+                    <span className="mode-menu-copy">
+                      <span className="mode-menu-item-title">{item.label}</span>
+                      <span className="mode-menu-item-meta">{item.meta}</span>
+                    </span>
+                    <span className="mode-menu-dot" aria-hidden="true" />
                   </button>
                 );
               })}
