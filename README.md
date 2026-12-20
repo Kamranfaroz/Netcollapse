@@ -210,7 +210,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full technical map.
 | `playPixelSpeechBlip` / `playJudge*` / `playRpg*` / `playPortalJumpSfx` / `playMeme*` | Auditor mascot speech blips, hover/tap, portal hop, and BOOM launcher cues |
 
 - **Assets & licence:** all 16-bit sprites, icons, charts, banners, and Web Audio cues in this repository are original code written for NetCollapse (plus local screenshots captured from our own build). No external asset packs, stock media, CDNs, or third-party fonts are used.
-- **Console polish:** flat obsidian-graphite UI, zero-radius hairline framing, WCAG-checked contrast (`--dim` `>= 5.6:1`), `Incidents` quick-jump button in the top bar, themed scrollbars, inline colored vector icons, machined reticle custom cursor (fine pointers only, hides over text inputs/touch/blur), inline offline SVG favicon, `Space` / `.` / `R` shortcuts, `prefers-reduced-motion` + manual `FX` toggle, and clean layout at `1024px+`.
+- **Console polish:** flat obsidian-graphite UI, zero-radius hairline framing, WCAG-checked contrast (`--dim` `>= 5.6:1`), themed scrollbars, inline colored vector icons, machined reticle custom cursor (fine pointers only, hides over text inputs/touch/blur), inline offline SVG favicon, `Space` / `.` / `R` shortcuts, `prefers-reduced-motion` + manual `FX` toggle, and clean layout at `1024px+`.
 - **What this does NOT model:** single-region only (no cross-AZ partitions, TCP slow-start, GC pauses, or Raft/Paxos). Auth TLS models plaintext confidentiality visually while `src/sim/` fails closed (`503`) if an edge node crashes. Browser replay cannot capture live external sites due to browser sandboxing.
 
 ---

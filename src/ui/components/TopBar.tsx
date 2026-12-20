@@ -282,21 +282,6 @@ export function TopBar({
           )}
         </div>
 
-        {mode !== 'incident' && (
-          <button
-            type="button"
-            className="sys-btn mode-quick-btn"
-            title="Jump straight to Incident Commander scored outage drills"
-            onClick={() => {
-              unlockSfx();
-              playUiAckSfx();
-              onModeChange('incident');
-            }}
-          >
-            Incidents
-          </button>
-        )}
-
         {(mode === 'sandbox' || mode === 'learn') && (
           <CustomSelect
             ariaLabel={mode === 'learn' ? 'Guided tour scenario' : 'Architecture preset'}

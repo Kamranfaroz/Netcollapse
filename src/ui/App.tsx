@@ -178,6 +178,9 @@ export function App() {
 
   const [snapshot, setSnapshot] = useState<Snapshot>(() => readSnapshot(engineRef.current));
 
+  const handleOpenSelfTest = useCallback(() => setSelfTestOpen(true), []);
+  const handleCloseSelfTest = useCallback(() => setSelfTestOpen(false), []);
+
   const syncNow = useCallback(() => {
     const engine = engineRef.current;
     const snap = readSnapshot(engine);
@@ -674,7 +677,7 @@ export function App() {
         onToggleMotion={() => setReducedMotion((m) => !m)}
         sfxOn={sfxOn}
         onToggleSfx={() => setSfxOn((s) => !s)}
-        onOpenSelfTest={() => setSelfTestOpen(true)}
+        onOpenSelfTest={handleOpenSelfTest}
         conservationDelta={snapshot.latest.conservationDelta}
       />
 
@@ -905,7 +908,7 @@ export function App() {
         reducedMotion={reducedMotion}
       />
       <CustomCursor reducedMotion={reducedMotion} />
-      {selfTestOpen && <SelfTestModal onClose={() => setSelfTestOpen(false)} />}
+      {selfTestOpen && <SelfTestModal onClose={handleCloseSelfTest} />}
       {pendingNav && (
         <ConfirmDialog
           title={mode === 'incident' ? 'Leave active incident quiz?' : 'Reset Custom Architect?'}

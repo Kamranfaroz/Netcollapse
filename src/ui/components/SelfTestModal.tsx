@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createSingleNodePreset, SimulationEngine } from '../../sim';
 
 interface SelfTestRow {
@@ -86,20 +86,46 @@ function runMm1SelfTest(): SelfTestResult {
 
 export function SelfTestModal({ onClose }: { onClose: () => void }) {
   const [result, setResult] = useState<SelfTestResult | null>(null);
+  const [error, setError] = useState<string>('');
+  const [running, setRunning] = useState<boolean>(true);
+  const timerRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
-  const execute = () => {
+  const execute = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setRunning(true);
+    setError('');
     setResult(null);
-    window.setTimeout(() => setResult(runMm1SelfTest()), 16);
-  };
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      try {
+        setResult(runMm1SelfTest());
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setRunning(false);
+      }
+    }, 16);
+  }, []);
 
   useEffect(() => {
     execute();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [execute]);
 
   return (
     <div
@@ -126,7 +152,11 @@ export function SelfTestModal({ onClose }: { onClose: () => void }) {
           and compares measured queue occupancy (L) and sojourn time (W) against exact queueing theory.
         </p>
 
-        {!result ? (
+        {error ? (
+          <div style={{ fontFamily: 'var(--mono)', fontSize: 11.5, color: 'var(--crit)', padding: '18px 0' }}>
+            Self-test failed: {error}
+          </div>
+        ) : !result ? (
           <div style={{ fontFamily: 'var(--mono)', fontSize: 11.5, color: 'var(--tx-2)', padding: '18px 0' }}>
             Running deterministic M/M/1 checks...
           </div>
@@ -169,7 +199,7 @@ export function SelfTestModal({ onClose }: { onClose: () => void }) {
                 {result.allPass ? 'ALL CHECKS PASSED' : 'CHECK FAILED'} &nbsp;·&nbsp; tol ≤10% (live quick run) &nbsp;·&nbsp; {result.elapsedMs.toFixed(0)} ms
               </span>
               <div style={{ display: 'flex', gap: 6 }}>
-                <button type="button" className="sys-btn" onClick={execute}>
+                <button type="button" className="sys-btn" disabled={running} onClick={execute}>
                   Re-run
                 </button>
                 <button type="button" className="sys-btn active" onClick={onClose}>

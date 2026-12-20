@@ -4632,15 +4632,6 @@ body.reduced-motion * {
   color: var(--mute);
 }
 
-.mode-quick-btn {
-  border-color: rgba(212, 154, 58, 0.48);
-  color: #fde68a;
-}
-
-.mode-quick-btn:hover {
-  background: rgba(212, 154, 58, 0.12);
-}
-
 .quiz-ctrl-pill .sys-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
