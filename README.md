@@ -123,7 +123,7 @@ The bottom dock tracks **Arrival Rate** (`total in · 0.5s`, with separate live 
 Click **`M/M/1`** in the top bar at any time to run a live in-browser queueing self-test directly against `SimulationEngine` (`ρ = 0.30, 0.50, 0.70`, `3 / 3 / 4` runs per tier, checking theory vs. measured `L`, `W`, and `Δ = 0`). Editing the **Seed** field highlights unapplied input (`RESET` switches to `APPLY`) and keeps that active seed synced across the live run, `-- no def` ghost baselines, and `M/M/1`.
 
 <p align="center">
-  <img src="docs/assets/telemetry-graphs.png" alt="Real 3840px UHD telemetry chart from midnight-flash-sale showing p95 latency overlay, throughput, decision trigger at T+29s, peak 1028ms, 4 sparklines, and live event timeline" width="100%" />
+  <img src="docs/assets/telemetry-graphs.png" alt="Real 3840px UHD telemetry chart from midnight-flash-sale showing p95 latency overlay, arrival rate, decision trigger at T+29s, peak 1028ms, 4 sparklines, and live event timeline" width="100%" />
 </p>
 
 ### 3-Timeline Counterfactuals and Analytical Validation
