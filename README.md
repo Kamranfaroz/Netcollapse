@@ -5,6 +5,7 @@
 <p align="center">
   <strong>Code Olympics Winter Championship 2026 &nbsp;&middot;&nbsp; Lane: Freestyle</strong>
   <br />
+  <a href="https://kamranfaroz.github.io/Netcollapse/"><strong>Live Demo</strong></a> &nbsp;&middot;&nbsp;
   <a href="#quick-start">Quick Start</a> &nbsp;&middot;&nbsp;
   <a href="#live-views">Live Views</a> &nbsp;&middot;&nbsp;
   <a href="#five-modes">Modes</a> &nbsp;&middot;&nbsp;
@@ -45,7 +46,7 @@ npm run build     # Outputs static dist/ (base: './')
 ```
 
 ---
-
+**Live Demo:** [Netcollapse](https://kamranfaroz.github.io/Netcollapse/) (runs 100% client-side in your browser — no login, no backend).
 ## Live Views
 
 **Sandbox Lab** — live packets streaming across E-Commerce Checkout during an active `DB Latency Spike x25 / 12s`, with individual API worker-load bars, live sparklines, and timeline logging:
