@@ -131,11 +131,12 @@ export function playHoverSfx(kind: NodeKind): void {
       playTone(ctx, 'triangle', 405, 405, 0.088, 0.068, 0.46);
       break;
     case 'waf':
-      // Resonant RPG Shield Ring: square impact + dual-harmonic metallic ring
-      playTone(ctx, 'square', 220, 220, 0, 0.034, 0.34);
-      playNoiseBurst(ctx, 'bandpass', 2400, 7, 0, 0.048, 0.32);
-      playTone(ctx, 'triangle', 980, 980, 0.008, 0.145, 0.28);
-      playTone(ctx, 'sine', 1480, 1480, 0.008, 0.135, 0.2);
+      // Double-Tap Aegis Shield Parry: crisp impact + steel brush + dual-step shield ring
+      playTone(ctx, 'square', 240, 240, 0, 0.03, 0.3);
+      playNoiseBurst(ctx, 'bandpass', 2650, 6.5, 0, 0.04, 0.28);
+      playTone(ctx, 'triangle', 880, 880, 0.012, 0.075, 0.26);
+      playTone(ctx, 'sine', 1320, 1320, 0.056, 0.115, 0.24);
+      playTone(ctx, 'triangle', 1760, 1760, 0.062, 0.095, 0.12);
       break;
     case 'encryption':
       // Padlock tumbler click + crisp vault harmonic chime
@@ -206,9 +207,11 @@ export function playMascotTapSfx(kind: NodeKind): void {
       playTone(ctx, 'triangle', 780, 1040, 0.075, 0.095, 0.5);
       break;
     case 'waf':
-      playNoiseBurst(ctx, 'bandpass', 1900, 4, 0, 0.13, 0.55);
-      playTone(ctx, 'square', 310, 290, 0, 0.15, 0.35);
-      playTone(ctx, 'square', 465, 420, 0, 0.12, 0.28);
+      // Heavy Deflect Barrier Slam: punchy shield thud + bright metallic deflect tail
+      playTone(ctx, 'square', 190, 150, 0, 0.09, 0.42);
+      playNoiseBurst(ctx, 'bandpass', 2100, 4.5, 0, 0.11, 0.48);
+      playTone(ctx, 'triangle', 1174, 1174, 0.02, 0.14, 0.26);
+      playTone(ctx, 'sine', 1760, 1760, 0.025, 0.12, 0.18);
       break;
     case 'encryption':
       playTone(ctx, 'triangle', 580, 880, 0, 0.06, 0.42);

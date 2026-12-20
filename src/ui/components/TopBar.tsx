@@ -117,6 +117,7 @@ export interface TopBarProps {
   mode: AppMode;
   onModeChange: (mode: AppMode) => void;
   onGoHome: () => void;
+  homeIntroKey?: number;
   preset: PresetKey;
   onPresetChange: (preset: PresetKey) => void;
   isPlaying: boolean;
@@ -145,6 +146,7 @@ export function TopBar({
   mode,
   onModeChange,
   onGoHome,
+  homeIntroKey = 0,
   preset,
   onPresetChange,
   isPlaying,
@@ -218,66 +220,77 @@ export function TopBar({
           title="Return to Sandbox home"
           aria-label="NetCollapse home"
         >
-          <span ref={brandBadgeRef} className="brand-mark" aria-hidden="true">
-            {/* Miniature Auditor bot peeking from behind the logo plate on hover */}
-            <svg className="brand-peek-bot" viewBox="0 0 18 11" width={18} height={11} shapeRendering="crispEdges">
-              <rect x={2} y={0} width={3} height={2} fill="#090b0f" />
-              <rect x={3} y={1} width={1} height={1} fill="#464b68" />
-              <rect x={13} y={0} width={3} height={2} fill="#090b0f" />
-              <rect x={14} y={1} width={1} height={1} fill="#464b68" />
-              <rect x={2} y={2} width={14} height={9} fill="#090b0f" />
-              <rect x={3} y={3} width={12} height={8} fill="#2d3247" />
-              <rect x={3} y={3} width={12} height={1} fill="#4d5478" />
-              <rect x={4} y={5} width={10} height={4} fill="#0e1019" />
-              <rect x={5} y={6} width={2} height={2} fill="#e8b85f" />
-              <rect x={5} y={6} width={1} height={1} fill="#fff4d6" />
-              <rect x={11} y={6} width={2} height={2} fill="#e8b85f" />
-              <rect x={11} y={6} width={1} height={1} fill="#fff4d6" />
-              <rect x={10} y={5} width={4} height={1} fill="#8fa6ec" />
-              <rect x={10} y={8} width={4} height={1} fill="#8fa6ec" />
-              <rect x={13} y={6} width={1} height={2} fill="#8fa6ec" />
-            </svg>
-            <svg className="brand-logo-svg" viewBox="0 0 32 32" width={26} height={26} fill="none">
-              <defs>
-                <linearGradient id="nc-hdr-bg" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#172245" />
-                  <stop offset="100%" stopColor="#0b0e18" />
-                </linearGradient>
-                <linearGradient id="nc-hdr-rim" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#94abff" />
-                  <stop offset="100%" stopColor="#2b48e0" />
-                </linearGradient>
-              </defs>
-              <rect
-                className="brand-plate"
-                x={0.5}
-                y={0.5}
-                width={31}
-                height={31}
-                fill="url(#nc-hdr-bg)"
-                stroke="url(#nc-hdr-rim)"
-                strokeWidth={1}
-              />
-              <line x1={1} y1={1.5} x2={31} y2={1.5} stroke="#c8d6ff" strokeOpacity={0.48} strokeWidth={0.75} />
-              <g className="brand-pillar-l">
-                <rect x={6.5} y={7} width={4.5} height={18} fill="#f2f4fb" />
-                <rect x={6.5} y={7} width={4.5} height={2.4} fill="#4cc38a" />
-              </g>
-              <g className="brand-pillar-r">
-                <rect x={21} y={7} width={4.5} height={18} fill="#6f8bff" />
-                <rect x={21} y={22.6} width={4.5} height={2.4} fill="#3b63d9" />
-              </g>
-              <polygon className="brand-diag-l" points="11,7 14.9,13.1 12.6,15.4 11,12.8" fill="#dce4ff" />
-              <polygon className="brand-diag-r" points="21,25 17.1,18.9 19.4,16.6 21,19.2" fill="#8fa6ec" />
-              <g className="brand-spark-grp">
-                <rect x={13.9} y={13.9} width={4.2} height={4.2} fill="#ff3b5c" />
-                <rect x={14.9} y={14.9} width={2.2} height={2.2} fill="#fde047" />
-              </g>
-            </svg>
-          </span>
-          <span className="brand-word">
-            <span className="brand-net">NET</span>
-            <span className="brand-collapse">COLLAPSE</span>
+          <span key={homeIntroKey} className="brand-intro-wrap">
+            <span ref={brandBadgeRef} className="brand-mark" aria-hidden="true">
+              {/* Miniature Auditor bot peeking from behind the logo plate on hover */}
+              <svg className="brand-peek-bot" viewBox="0 0 18 11" width={18} height={11} shapeRendering="crispEdges">
+                <rect x={2} y={0} width={3} height={2} fill="#090b0f" />
+                <rect x={3} y={1} width={1} height={1} fill="#464b68" />
+                <rect x={13} y={0} width={3} height={2} fill="#090b0f" />
+                <rect x={14} y={1} width={1} height={1} fill="#464b68" />
+                <rect x={2} y={2} width={14} height={9} fill="#090b0f" />
+                <rect x={3} y={3} width={12} height={8} fill="#2d3247" />
+                <rect x={3} y={3} width={12} height={1} fill="#4d5478" />
+                <rect x={4} y={5} width={10} height={4} fill="#0e1019" />
+                <rect x={5} y={6} width={2} height={2} fill="#e8b85f" />
+                <rect x={5} y={6} width={1} height={1} fill="#fff4d6" />
+                <rect x={11} y={6} width={2} height={2} fill="#e8b85f" />
+                <rect x={11} y={6} width={1} height={1} fill="#fff4d6" />
+                <rect x={10} y={5} width={4} height={1} fill="#8fa6ec" />
+                <rect x={10} y={8} width={4} height={1} fill="#8fa6ec" />
+                <rect x={13} y={6} width={1} height={2} fill="#8fa6ec" />
+              </svg>
+              <svg className="brand-logo-svg" viewBox="0 0 32 32" width={26} height={26} fill="none">
+                <defs>
+                  <linearGradient id="nc-hdr-bg" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#172245" />
+                    <stop offset="100%" stopColor="#0b0e18" />
+                  </linearGradient>
+                  <linearGradient id="nc-hdr-rim" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#94abff" />
+                    <stop offset="100%" stopColor="#2b48e0" />
+                  </linearGradient>
+                </defs>
+                <rect
+                  className="brand-plate"
+                  x={0.5}
+                  y={0.5}
+                  width={31}
+                  height={31}
+                  fill="url(#nc-hdr-bg)"
+                  stroke="url(#nc-hdr-rim)"
+                  strokeWidth={1}
+                />
+                <line x1={1} y1={1.5} x2={31} y2={1.5} stroke="#c8d6ff" strokeOpacity={0.48} strokeWidth={0.75} />
+                <g className="brand-pillar-l">
+                  <rect x={6.5} y={7} width={4.5} height={18} fill="#f2f4fb" />
+                  <rect x={6.5} y={7} width={4.5} height={2.4} fill="#4cc38a" />
+                </g>
+                <g className="brand-pillar-r">
+                  <rect x={21} y={7} width={4.5} height={18} fill="#6f8bff" />
+                  <rect x={21} y={22.6} width={4.5} height={2.4} fill="#3b63d9" />
+                </g>
+                <polygon className="brand-diag-l" points="11,7 14.9,13.1 12.6,15.4 11,12.8" fill="#dce4ff" />
+                <polygon className="brand-diag-r" points="21,25 17.1,18.9 19.4,16.6 21,19.2" fill="#8fa6ec" />
+                <g className="brand-spark-grp">
+                  <rect x={13.9} y={13.9} width={4.2} height={4.2} fill="#ff3b5c" />
+                  <rect x={14.9} y={14.9} width={2.2} height={2.2} fill="#fde047" />
+                </g>
+              </svg>
+              {/* Tiny gloved hands gripping the top rim to pry the N pillars open on hover */}
+              <svg className="brand-peek-hands" viewBox="0 0 26 6" width={26} height={6} shapeRendering="crispEdges">
+                <rect x={4} y={0} width={5} height={4} fill="#090b0f" />
+                <rect x={5} y={1} width={3} height={2} fill="#5c658a" />
+                <rect x={5} y={1} width={3} height={1} fill="#8fa6ec" />
+                <rect x={17} y={0} width={5} height={4} fill="#090b0f" />
+                <rect x={18} y={1} width={3} height={2} fill="#5c658a" />
+                <rect x={18} y={1} width={3} height={1} fill="#8fa6ec" />
+              </svg>
+            </span>
+            <span className="brand-word">
+              <span className="brand-net">NET</span>
+              <span className="brand-collapse">COLLAPSE</span>
+            </span>
           </span>
           <span className="brand-underline" aria-hidden="true" />
         </button>

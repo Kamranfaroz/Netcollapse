@@ -153,6 +153,12 @@ select:focus-visible {
   transform: scale(0.95);
 }
 
+.brand-intro-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .brand-mark {
   position: relative;
   display: inline-flex;
@@ -180,6 +186,18 @@ select:focus-visible {
   transition: transform 200ms var(--ease-out), opacity 140ms var(--ease-out);
 }
 
+.brand-peek-hands {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: center top;
+  transform: translateY(3px) scaleX(0.82);
+  transition: transform 180ms var(--ease-out), opacity 120ms var(--ease-out);
+}
+
 .brand-plate,
 .brand-pillar-l,
 .brand-pillar-r,
@@ -190,9 +208,11 @@ select:focus-visible {
   transform-origin: center;
 }
 
+.brand-pillar-l,
+.brand-pillar-r,
 .brand-diag-l,
 .brand-diag-r {
-  transition: transform 180ms var(--ease-out);
+  transition: transform 200ms var(--ease-spring);
 }
 
 .brand-spark-grp {
@@ -286,16 +306,24 @@ select:focus-visible {
     transform: translateY(-1px) scale(1.04);
   }
 
+  .brand-btn:not(.is-reduced):hover .brand-pillar-l {
+    transform: translateX(-1.3px) rotate(-4deg);
+  }
+
+  .brand-btn:not(.is-reduced):hover .brand-pillar-r {
+    transform: translateX(1.3px) rotate(4deg);
+  }
+
   .brand-btn:not(.is-reduced):hover .brand-diag-l {
-    transform: translate(-0.9px, -0.9px);
+    transform: translate(-1.2px, -1px);
   }
 
   .brand-btn:not(.is-reduced):hover .brand-diag-r {
-    transform: translate(0.9px, 0.9px);
+    transform: translate(1.2px, 1px);
   }
 
   .brand-btn:not(.is-reduced):hover .brand-spark-grp {
-    transform: rotate(135deg) scale(1.2);
+    transform: rotate(135deg) scale(1.25);
   }
 
   .brand-btn:not(.is-reduced):hover .brand-peek-bot {
@@ -304,15 +332,28 @@ select:focus-visible {
     transition: transform 240ms var(--ease-spring), opacity 140ms var(--ease-out);
   }
 
+  .brand-btn:not(.is-reduced):hover .brand-peek-hands {
+    opacity: 1;
+    transform: translateY(0) scaleX(1.06);
+    transition: transform 220ms var(--ease-spring) 35ms, opacity 120ms var(--ease-out);
+  }
+
   .brand-btn:not(.is-reduced):active .brand-peek-bot {
     opacity: 0.9;
     transform: translateY(-2px) scale(0.92);
     transition: transform 90ms var(--ease-out), opacity 90ms var(--ease-out);
   }
+
+  .brand-btn:not(.is-reduced):active .brand-peek-hands {
+    opacity: 0.6;
+    transform: translateY(2px) scaleX(0.9);
+    transition: transform 90ms var(--ease-out), opacity 90ms var(--ease-out);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .brand-peek-bot {
+  .brand-peek-bot,
+  .brand-peek-hands {
     display: none;
   }
   .brand-btn .brand-mark,

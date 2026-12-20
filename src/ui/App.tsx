@@ -99,6 +99,7 @@ export function App() {
   );
   const [sfxOn, setSfxOn] = useState<boolean>(true);
   const [selfTestOpen, setSelfTestOpen] = useState<boolean>(false);
+  const [homeIntroKey, setHomeIntroKey] = useState<number>(0);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [quizChoiceKey, setQuizChoiceKey] = useState<string>('');
   const [quizActive, setQuizActive] = useState<boolean>(false);
@@ -342,11 +343,11 @@ export function App() {
     } else if (next === 'learn') {
       setLearnStepIdx(0);
       resetSimulation(preset, seed, false);
-    } else if (
-      next === 'sandbox' &&
-      (engineRef.current.config.id === 'custom-architect' || mode === 'learn')
-    ) {
-      resetSimulation(preset, seed, false);
+    } else if (next === 'sandbox') {
+      setHomeIntroKey((k) => k + 1);
+      if (engineRef.current.config.id === 'custom-architect' || mode === 'learn') {
+        resetSimulation(preset, seed, false);
+      }
     }
     playUiAckSfx();
   };
@@ -362,6 +363,9 @@ export function App() {
 
   const applyGoHome = () => {
     setSelectedNodeId(null);
+    if (mode !== 'sandbox') {
+      setHomeIntroKey((k) => k + 1);
+    }
     if (mode === 'custom' || engineRef.current.config.id === 'custom-architect') {
       resetSimulation(preset, seed, false);
     }
@@ -663,6 +667,7 @@ export function App() {
         mode={mode}
         onModeChange={handleModeChange}
         onGoHome={handleGoHome}
+        homeIntroKey={homeIntroKey}
         preset={preset}
         onPresetChange={handlePresetChange}
         isPlaying={isPlaying}
