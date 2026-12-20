@@ -695,6 +695,7 @@ export function QuizMascotAgent({
   const rpgBusyRef = useRef(false);
   const portalBusyRef = useRef(false);
 
+  const prevModeRef = useRef<AppMode>(mode);
   const modeRef = useRef<AppMode>(mode);
   modeRef.current = mode;
   const pausedRef = useRef(paused);
@@ -756,47 +757,50 @@ export function QuizMascotAgent({
     return list[idx] ?? list[0]!;
   }, []);
 
-  const say = useCallback((text: string, voice: VoiceKind = 'auditor', transientMs?: number) => {
-    if (speechIntervalRef.current !== null) {
-      window.clearInterval(speechIntervalRef.current);
-      speechIntervalRef.current = null;
-    }
-    if (hoverClearTimerRef.current !== null) {
-      window.clearTimeout(hoverClearTimerRef.current);
-      hoverClearTimerRef.current = null;
-    }
+  const say = useCallback(
+    (text: string, voice: VoiceKind = 'auditor', transientMs?: number, charMs = 26) => {
+      if (speechIntervalRef.current !== null) {
+        window.clearInterval(speechIntervalRef.current);
+        speechIntervalRef.current = null;
+      }
+      if (hoverClearTimerRef.current !== null) {
+        window.clearTimeout(hoverClearTimerRef.current);
+        hoverClearTimerRef.current = null;
+      }
 
-    setSpeechVoice(voice);
-    setSpeechFull(text);
+      setSpeechVoice(voice);
+      setSpeechFull(text);
 
-    if (reducedRef.current) {
-      setSpeechShown(text);
-    } else {
-      setSpeechShown('');
-      let i = 0;
-      let blip = 0;
-      speechIntervalRef.current = window.setInterval(() => {
-        i += 1;
-        const ch = text[i - 1] ?? '';
-        setSpeechShown(text.slice(0, i));
-        if (ch !== ' ' && ch !== '' && blip % 2 === 0) {
-          playPixelSpeechBlip(voice, ch.charCodeAt(0));
-        }
-        if (ch !== ' ') blip += 1;
-        if (i >= text.length && speechIntervalRef.current !== null) {
-          window.clearInterval(speechIntervalRef.current);
-          speechIntervalRef.current = null;
-        }
-      }, 26);
-    }
+      if (reducedRef.current) {
+        setSpeechShown(text);
+      } else {
+        setSpeechShown('');
+        let i = 0;
+        let blip = 0;
+        speechIntervalRef.current = window.setInterval(() => {
+          i += 1;
+          const ch = text[i - 1] ?? '';
+          setSpeechShown(text.slice(0, i));
+          if (ch !== ' ' && ch !== '' && blip % 2 === 0) {
+            playPixelSpeechBlip(voice, ch.charCodeAt(0));
+          }
+          if (ch !== ' ') blip += 1;
+          if (i >= text.length && speechIntervalRef.current !== null) {
+            window.clearInterval(speechIntervalRef.current);
+            speechIntervalRef.current = null;
+          }
+        }, charMs);
+      }
 
-    if (transientMs !== undefined) {
-      hoverClearTimerRef.current = window.setTimeout(() => {
-        setSpeechFull((cur) => (cur === text ? '' : cur));
-        setSpeechShown((cur) => (cur === text ? '' : cur));
-      }, transientMs);
-    }
-  }, []);
+      if (transientMs !== undefined) {
+        hoverClearTimerRef.current = window.setTimeout(() => {
+          setSpeechFull((cur) => (cur === text ? '' : cur));
+          setSpeechShown((cur) => (cur === text ? '' : cur));
+        }, transientMs);
+      }
+    },
+    [],
+  );
 
   // Portal teleport instead of sliding across components
   const portalHopTo = useCallback(
@@ -951,6 +955,11 @@ export function QuizMascotAgent({
   const startAuditorCycle = useCallback(
     (returnFromSkit = false) => {
       clearScheduled();
+      if (modeRef.current === 'learn') {
+        setScene('auditor-idle');
+        setGaze('quiz');
+        return;
+      }
       const nextVar = VARIANTS[variantIdxRef.current % VARIANTS.length]!;
       variantIdxRef.current += 1;
       setVariant(nextVar);
@@ -1033,14 +1042,15 @@ export function QuizMascotAgent({
     return () => window.clearInterval(id);
   }, [paused, isDragging, controlsOpen, isHovered, quizActive, firingRpg, mode, portalHopTo]);
 
-  // Guided Tour (Learn Mode): portal beside the currently taught component & explain it.
+  // Guided Tour (Learn Mode): cancel ambient skits/exits, only speak teaching lines at a calm pace.
   useEffect(() => {
     if (mode !== 'learn') return;
+    clearScheduled();
     const t = window.setTimeout(() => {
       setScene('auditor-idle');
       setGaze('quiz');
       if (teachLine) {
-        say(teachLine, 'auditor');
+        say(teachLine, 'auditor', undefined, 52);
       }
       if (!teachTargetNodeId) {
         portalHopTo(defaultPos());
@@ -1061,12 +1071,13 @@ export function QuizMascotAgent({
       portalHopTo(candidate);
     }, 100);
     return () => window.clearTimeout(t);
-  }, [mode, teachTargetNodeId, teachLine, portalHopTo, say]);
+  }, [mode, teachTargetNodeId, teachLine, clearScheduled, portalHopTo, say]);
 
   // Dedicated alert line when a Password Stealer / credential-stuffing wave begins
   useEffect(() => {
     const prev = lastCredRef.current;
     lastCredRef.current = hasCredStuffing;
+    if (modeRef.current === 'learn') return;
     if (!prev && hasCredStuffing && !rpgBusyRef.current) {
       if (sceneRef.current === 'auditor-idle' || sceneRef.current === 'auditor-return') {
         setGaze('wide');
@@ -1100,7 +1111,12 @@ export function QuizMascotAgent({
 
   // React to mode or preset switches with a contextual line
   useEffect(() => {
+    const prevMode = prevModeRef.current;
+    prevModeRef.current = mode;
     if (mode === 'learn') return;
+    if (prevMode === 'learn' && !pausedRef.current) {
+      scheduleCycleExit();
+    }
     if (sceneRef.current === 'auditor-idle' && !rpgBusyRef.current) {
       const presetLines = preset ? PRESET_LINES[preset] : undefined;
       if (mode === 'sandbox' && presetLines) {
@@ -1109,7 +1125,7 @@ export function QuizMascotAgent({
         say(pick(INTRO_LINES[mode]), 'auditor', 3000);
       }
     }
-  }, [mode, preset, pick, say]);
+  }, [mode, preset, pick, say, scheduleCycleExit]);
 
   // React to quiz choice clicks
   useEffect(() => {
@@ -1117,7 +1133,7 @@ export function QuizMascotAgent({
       mountChoiceRef.current = false;
       return;
     }
-    if (!quizChoiceKey) return;
+    if (!quizChoiceKey || modeRef.current === 'learn') return;
     const cur = sceneRef.current;
     if (cur !== 'auditor-idle' && cur !== 'auditor-enter' && cur !== 'auditor-return') return;
     setGaze('quiz');
@@ -1135,6 +1151,7 @@ export function QuizMascotAgent({
   const hotNodeStatus = hotNode?.status ?? 'ok';
 
   useEffect(() => {
+    if (modeRef.current === 'learn') return;
     if (!hotNodeId || rpgBusyRef.current) {
       if (systemTier === 'nominal') lastAlertKeyRef.current = '';
       return;
@@ -1273,6 +1290,7 @@ export function QuizMascotAgent({
   const handleHover = (e: React.PointerEvent<HTMLElement>) => {
     if (e.pointerType !== 'mouse' || isDragging) return;
     setIsHovered(true);
+    if (modeRef.current === 'learn') return;
     const cur = sceneRef.current;
     if (cur !== 'auditor-idle' && cur !== 'auditor-return') return;
     playJudgeHoverSfx();
@@ -1308,7 +1326,9 @@ export function QuizMascotAgent({
     setFingerWag(true);
     setGaze('squint');
     playMemeNoSfx();
-    say(msg ?? pick(REFUSAL_LINES), 'auditor', 2600);
+    if (modeRef.current !== 'learn') {
+      say(msg ?? pick(REFUSAL_LINES), 'auditor', 2600);
+    }
     if (fingerTimerRef.current !== null) window.clearTimeout(fingerTimerRef.current);
     fingerTimerRef.current = window.setTimeout(() => {
       setFingerWag(false);
@@ -1346,7 +1366,9 @@ export function QuizMascotAgent({
     playRpgChargeSfx();
     const lockText = `Locking warhead on ${targetLabel}...`;
     const lockReadMs = Math.max(850, lockText.length * 26 + 260);
-    say(lockText, 'auditor', lockReadMs + 800);
+    if (modeRef.current !== 'learn') {
+      say(lockText, 'auditor', lockReadMs + 800);
+    }
 
     const detonate = (tx: number, ty: number) => {
       setRocketState(null);
@@ -1388,7 +1410,9 @@ export function QuizMascotAgent({
       const sy = posRef.current.y + 42;
 
       playRpgLaunchSfx();
-      say(`Fire in the hole!`, 'auditor', 1800);
+      if (modeRef.current !== 'learn') {
+        say(`Fire in the hole!`, 'auditor', 1800);
+      }
 
       if (!reducedRef.current && auditorBtnRef.current) {
         auditorBtnRef.current.animate(

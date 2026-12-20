@@ -435,19 +435,15 @@ select:focus-visible {
 }
 
 .mode-menu-icon {
-  width: 26px;
-  height: 26px;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  background: var(--mode-accent-soft);
-  border: 1px solid var(--mode-accent-border);
   color: var(--mode-accent);
   transition:
     transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 140ms var(--ease-out),
-    border-color 140ms var(--ease-out),
-    box-shadow 160ms var(--ease-out);
+    filter 160ms var(--ease-out);
 }
 
 .mode-menu-copy {
@@ -490,11 +486,6 @@ select:focus-visible {
   border-left-color: var(--mode-accent);
 }
 
-.mode-menu-item.is-active .mode-menu-icon {
-  border-color: var(--mode-accent);
-  box-shadow: 0 0 10px var(--mode-accent-soft);
-}
-
 .mode-menu-item.is-active .mode-menu-item-title {
   color: var(--mode-accent);
   font-weight: 600;
@@ -521,8 +512,7 @@ select:focus-visible {
   }
 
   .mode-menu-item:hover .mode-menu-icon {
-    border-color: var(--mode-accent);
-    box-shadow: 0 0 10px var(--mode-accent-soft);
+    filter: drop-shadow(0 0 5px var(--mode-accent-border));
   }
 
   .mode-menu-item:hover .mode-menu-item-title {
