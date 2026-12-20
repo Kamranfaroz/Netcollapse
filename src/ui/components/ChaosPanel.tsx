@@ -203,7 +203,21 @@ export function ChaosPanel({
             onClick={() => fire('cred', onInjectCredStuffing)}
           >
             <span className="chaos-btn-left">
-              <span className="chaos-dot" aria-hidden="true" />
+              <svg
+                viewBox="0 0 12 12"
+                width={13}
+                height={13}
+                shapeRendering="crispEdges"
+                aria-hidden="true"
+                style={{ flexShrink: 0 }}
+              >
+                <rect x={3} y={1} width={6} height={2} fill="#59203c" />
+                <rect x={2} y={3} width={8} height={5} fill="#3b162a" />
+                <rect x={3} y={4} width={6} height={3} fill="#0d0812" />
+                <rect x={4} y={5} width={1.6} height={1.2} fill="#ff2e4c" />
+                <rect x={6.4} y={5} width={1.6} height={1.2} fill="#ff2e4c" />
+                <rect x={2} y={8} width={8} height={2} fill="#c82842" />
+              </svg>
               <span>Password Stealer</span>
             </span>
             <span className="mag">+180 · ×3.5</span>

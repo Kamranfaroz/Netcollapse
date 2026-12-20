@@ -13,6 +13,7 @@ import { playInvalidPlacementSfx } from '../sfx';
 import { computeNodeVisualState } from '../stress';
 import { RangeSlider } from './Controls';
 import { NodeCharacter } from './NodeCharacter';
+import { StealerCharacter } from './StealerCharacter';
 
 type Point = StagePoint;
 
@@ -91,6 +92,10 @@ export interface StageCanvasProps {
   incidentCallouts?: ReadonlyMap<string, { label: string; severity: 'warn' | 'crit' }>;
   /** Optional node spotlighted during Guided Tour (Learn) mode. */
   highlightNodeId?: string | null;
+  /** Render the Password Stealer villain when a credential-stuffing wave is live. */
+  credStuffingActive?: boolean;
+  /** Whether WAF defence is currently active (determines if Stealer is blocked). */
+  wafEnabled?: boolean;
   /** Mutable packet queue drained smoothly by the stage's rAF loop. */
   pendingPacketsRef: React.MutableRefObject<VisualPacketEvent[]>;
   isPlaying: boolean;
@@ -117,6 +122,8 @@ export function StageCanvas({
   cacheCoalescing,
   incidentCallouts,
   highlightNodeId = null,
+  credStuffingActive = false,
+  wafEnabled = false,
   pendingPacketsRef,
   isPlaying,
 }: StageCanvasProps) {
@@ -890,6 +897,47 @@ export function StageCanvas({
             />
           );
         })}
+
+        {/* Password Stealer villain sprite during credential-stuffing waves */}
+        {credStuffingActive && (() => {
+          const sourcePos = layout.pos.get('source');
+          if (!sourcePos) return null;
+          const wafPos = layout.pos.get('waf');
+          const tlsPos = layout.pos.get('tls');
+          const blocked = Boolean(wafEnabled && wafPos);
+          const fallbackNode =
+            sample.nodes.find((n) => n.id === 'lb') ??
+            sample.nodes.find((n) => n.kind === 'api') ??
+            sample.nodes[0];
+          const fallbackPos = fallbackNode ? layout.pos.get(fallbackNode.id) : undefined;
+          const targetPos =
+            blocked && wafPos
+              ? wafPos
+              : tlsPos ?? wafPos ?? fallbackPos;
+          if (!targetPos) return null;
+          const targetLabel =
+            blocked && wafPos
+              ? 'WAF'
+              : tlsPos
+                ? (nodeMap.get('tls')?.label ?? 'TLS')
+                : wafPos
+                  ? 'WAF'
+                  : (fallbackNode?.label ?? 'API');
+          const sx = Math.max(78, Math.min(280, (sourcePos.x + (wafPos?.x ?? sourcePos.x + 110)) * 0.5));
+          const sy = sourcePos.y > 260 ? Math.max(76, sourcePos.y - 120) : Math.min(350, sourcePos.y + 124);
+          return (
+            <StealerCharacter
+              x={sx}
+              y={sy}
+              targetX={targetPos.x}
+              targetY={targetPos.y}
+              targetLabel={targetLabel}
+              blocked={blocked}
+              showBubbles={showBubbles}
+              reducedMotion={reducedMotion}
+            />
+          );
+        })()}
       </svg>
 
       {hasCustomPositions && (

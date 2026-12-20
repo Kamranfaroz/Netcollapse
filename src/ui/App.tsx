@@ -579,6 +579,8 @@ export function App() {
               rateLimiterEnabled={Boolean(snapshot.defences.rateLimiter?.enabled)}
               cacheCoalescing={Boolean(snapshot.defences.cacheCoalescing)}
               highlightNodeId={mode === 'learn' ? activeTeachStep.nodeId : null}
+              credStuffingActive={hasCredStuffing}
+              wafEnabled={Boolean(snapshot.defences.waf?.enabled)}
               pendingPacketsRef={pendingPacketsRef}
               isPlaying={isPlaying}
             />

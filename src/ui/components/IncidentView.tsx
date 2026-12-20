@@ -560,6 +560,12 @@ export function IncidentView({
           rateLimiterEnabled={Boolean(def.rateLimiter?.enabled)}
           cacheCoalescing={Boolean(def.cacheCoalescing)}
           incidentCallouts={phase !== 'briefing' && phase !== 'complete' ? incidentCallouts : undefined}
+          credStuffingActive={
+            phase !== 'briefing' &&
+            phase !== 'complete' &&
+            liveFaultEvents.some((ev) => ev.kind === 'credStuffing')
+          }
+          wafEnabled={Boolean(def.waf?.enabled)}
           pendingPacketsRef={pendingPacketsRef}
           isPlaying={isPlaying}
         />

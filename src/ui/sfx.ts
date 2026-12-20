@@ -451,3 +451,28 @@ export function playStealerAlertSfx(): void {
   playTone(ctx, 'square', 880, 520, 0.085, 0.085, 0.24);
   playNoiseBurst(ctx, 'bandpass', 2400, 4, 0, 0.07, 0.18);
 }
+
+/**
+ * Snappy mischievous glitch chirp on hovering the Password Stealer villain.
+ */
+export function playStealerHoverSfx(): void {
+  const now = performance.now();
+  if (now - lastHoverMs < 75) return;
+  lastHoverMs = now;
+  const ctx = getContext(false);
+  if (!ctx) return;
+  playTone(ctx, 'sawtooth', 520, 290, 0, 0.09, 0.24);
+  playTone(ctx, 'square', 390, 210, 0.045, 0.07, 0.18);
+  playNoiseBurst(ctx, 'bandpass', 1900, 3.5, 0.01, 0.06, 0.14);
+}
+
+/**
+ * Quick electric zap recoil when tapping the Password Stealer villain.
+ */
+export function playStealerTapSfx(): void {
+  const ctx = getContext(true);
+  if (!ctx) return;
+  playTone(ctx, 'square', 460, 140, 0, 0.11, 0.28);
+  playTone(ctx, 'triangle', 760, 320, 0.02, 0.09, 0.22);
+  playNoiseBurst(ctx, 'bandpass', 2800, 4.2, 0, 0.08, 0.22);
+}
