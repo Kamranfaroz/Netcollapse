@@ -564,6 +564,37 @@ export function StageCanvas({
   const bucketPos = lbPos ? { x: lbPos.x - 66, y: lbPos.y } : null;
 
   const sourceStress = Math.min(1, sample.rps / 220);
+  const totalArr = Math.max(1, sample.arrivalsTotal);
+  const botPct =
+    sample.arrivalsTotal > 0
+      ? Math.round((sample.maliciousArrivalsTotal / totalArr) * 100)
+      : 0;
+  const retryPct =
+    sample.arrivalsTotal > 0
+      ? Math.round((Math.max(0, sample.totalAttempts - sample.arrivalsTotal) / totalArr) * 100)
+      : 0;
+  const sourceOriginTag =
+    botPct >= 15 && retryPct >= 20
+      ? 'BOT+RTY'
+      : botPct >= 15
+        ? `BOTS ${botPct}%`
+        : retryPct >= 20
+          ? `RTY +${retryPct}%`
+          : '';
+  const sourceBubble = sourceOriginTag
+    ? `${sample.rps.toFixed(0)}r · ${sourceOriginTag}`
+    : `${sample.rps.toFixed(0)} rps`;
+
+  const displayCallouts = useMemo(() => {
+    const map = new Map<string, { label: string; severity: 'warn' | 'crit' }>(incidentCallouts);
+    if (sourceOriginTag && !map.has('source')) {
+      map.set('source', {
+        label: sourceOriginTag,
+        severity: botPct >= 30 || retryPct >= 40 ? 'crit' : 'warn',
+      });
+    }
+    return map;
+  }, [incidentCallouts, sourceOriginTag, botPct, retryPct]);
 
   // Close inspector on Escape key for clean keyboard UX.
   useEffect(() => {
@@ -752,8 +783,7 @@ export function StageCanvas({
         )}
 
         {/* Compact Part-wise Incident Trigger / Effect Callouts */}
-        {incidentCallouts &&
-          Array.from(incidentCallouts.entries()).map(([nodeId, callout]) => {
+        {Array.from(displayCallouts.entries()).map(([nodeId, callout]) => {
             const p = layout.pos.get(nodeId);
             if (!p) return null;
             const w = Math.max(44, Math.min(76, callout.label.length * 5.6 + 10));
@@ -801,7 +831,7 @@ export function StageCanvas({
           showBubbles={showBubbles}
           reducedMotion={reducedMotion}
           syntheticStress={sourceStress}
-          syntheticBubble={`${sample.rps.toFixed(0)} rps`}
+          syntheticBubble={sourceBubble}
           draggable
           onBodyPointerDown={(e) => startNodeDrag('source', e)}
           rattleNonce={rattleState.id === 'source' ? rattleState.nonce : 0}

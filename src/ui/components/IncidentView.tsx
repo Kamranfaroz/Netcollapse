@@ -233,7 +233,7 @@ export function IncidentView({
               (ev.kind === 'cacheExpire'
                 ? 'cache'
                 : ev.kind === 'ddos'
-                  ? 'waf'
+                  ? 'source'
                   : 'db');
             const tag =
               ev.kind === 'ddos'
@@ -382,12 +382,48 @@ export function IncidentView({
     }
   }
 
+  // Surface excess request origin directly on Source (bots / retries).
+  const totalArr = Math.max(1, sample.arrivalsTotal);
+  const botPct =
+    sample.arrivalsTotal > 0
+      ? Math.round((sample.maliciousArrivalsTotal / totalArr) * 100)
+      : 0;
+  const retryPct =
+    sample.arrivalsTotal > 0
+      ? Math.round((Math.max(0, sample.totalAttempts - sample.arrivalsTotal) / totalArr) * 100)
+      : 0;
+  if (!incidentCallouts.has('source')) {
+    if (botPct >= 15 && retryPct >= 20) {
+      incidentCallouts.set('source', { label: 'BOT+RTY', severity: 'crit' });
+    } else if (botPct >= 15) {
+      incidentCallouts.set('source', {
+        label: `BOTS ${botPct}%`,
+        severity: botPct >= 30 ? 'crit' : 'warn',
+      });
+    } else if (retryPct >= 20) {
+      incidentCallouts.set('source', {
+        label: `RTY +${retryPct}%`,
+        severity: retryPct >= 40 ? 'crit' : 'warn',
+      });
+    }
+  }
+
+  const originHint =
+    botPct >= 15 && retryPct >= 20
+      ? `BOTS ${botPct}% · RTY +${retryPct}% · `
+      : botPct >= 15
+        ? `BOTS ${botPct}% · `
+        : retryPct >= 20
+          ? `RTY +${retryPct}% · `
+          : '';
+
   const triggerStatus =
-    scenario.trigger.kind === 'errorRate'
+    originHint +
+    (scenario.trigger.kind === 'errorRate'
       ? `ERR ${(sample.errorRate * 100).toFixed(1)}% / ${(scenario.trigger.value * 100).toFixed(0)}%`
       : scenario.trigger.kind === 'p95Ms'
         ? `P95 ${sample.p95Ms.toFixed(0)}ms / ${scenario.trigger.value}ms`
-        : `T+${sample.timeS.toFixed(1)}s / ${scenario.trigger.value}s`;
+        : `T+${sample.timeS.toFixed(1)}s / ${scenario.trigger.value}s`);
 
   const affectedParts = Array.from(incidentCallouts.entries()).map(([id, info]) => {
     const name = sample.nodes.find((n) => n.id === id)?.label ?? id.toUpperCase();
