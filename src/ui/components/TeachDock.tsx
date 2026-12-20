@@ -127,8 +127,8 @@ const BASE_STEPS: Record<
     title: 'TLS / Encryption',
     role: 'Privacy & Crypto',
     howItWorks:
-      'Encrypts traffic in transit so eavesdroppers cannot read passwords or private data, and verifies login handshakes. Credential stuffing spikes CPU here.',
-    mascotLine: 'TLS locks your data so strangers cannot read it.',
+      'Encrypts traffic in transit so the Password Stealer cannot read plaintext passwords or private data, and verifies login handshakes. Credential stuffing still spikes CPU here until WAF blocks the spray.',
+    mascotLine: 'Auth TLS stops the stealer from reading your passwords.',
   },
   lb: {
     title: 'Load Balancer',
@@ -217,15 +217,20 @@ export function getTeachStepsForPreset(preset: PresetKey): readonly TeachStep[] 
 
   // Dedicated security & privacy lesson tied to the draggable Password Stealer villain.
   const stealerDefence = hasWaf
-    ? 'Enable WAF to block his keys at the perimeter'
+    ? 'Enable WAF to drop his login-spray keys at the perimeter'
     : 'Add a WAF in Custom mode or cap bursts with the Rate Limiter';
+  const tlsNote = hasTls
+    ? 'Here, Auth TLS encrypts passwords so he cannot read them in transit — turn on WAF to stop the spray load too.'
+    : 'Warning: this scenario has NO Auth TLS, so the stealer can read plaintext passwords in transit! Add TLS Crypto in Custom mode to stop reading.';
   steps.push({
     id: 'stealer',
     nodeId: hasTls ? 'tls' : hasWaf ? 'waf' : 'api-1',
     title: 'Password Stealer & Privacy',
     role: 'Security Threat',
-    howItWorks: `Credential stuffing tries leaked email/password lists at high speed against logins. If unblocked, attackers hijack accounts — causing loss of privacy (${meta.privacyRisk}) while burning CPU and queues. ${stealerDefence}${hasTls ? ', while TLS encrypts real passwords in transit' : ''}.`,
-    mascotLine: 'Stealers cause account takeovers and loss of privacy. Turn on WAF!',
+    howItWorks: `Credential stuffing tries leaked email/password lists against logins. Unprotected traffic leaks privacy (${meta.privacyRisk}). ${tlsNote} ${stealerDefence}.`,
+    mascotLine: hasTls
+      ? 'Auth TLS stops reading passwords — turn on WAF to block the spray!'
+      : 'No Auth TLS here! Stealer can read passwords in plaintext!',
     demoLabel: 'Password Stealer',
     demoKind: 'stealer',
   });

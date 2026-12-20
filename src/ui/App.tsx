@@ -28,6 +28,7 @@ import {
 } from './sfx';
 import { computeNodeVisualState, computeSystemTier, type StressTier } from './stress';
 import { ChaosPanel } from './components/ChaosPanel';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { CustomCursor } from './components/CustomCursor';
 import { DefencePanel } from './components/DefencePanel';
 import { IncidentView } from './components/IncidentView';
@@ -98,19 +99,34 @@ export function App() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [quizChoiceKey, setQuizChoiceKey] = useState<string>('');
   const [quizActive, setQuizActive] = useState<boolean>(false);
+  const [incidentInProgress, setIncidentInProgress] = useState<boolean>(false);
+  const [customDirty, setCustomDirty] = useState<boolean>(false);
+  const [pendingNav, setPendingNav] = useState<
+    | { kind: 'mode'; next: AppMode }
+    | { kind: 'home' }
+    | { kind: 'reset' }
+    | null
+  >(null);
   const [incidentAttack, setIncidentAttack] = useState<{
     credStuffing: boolean;
     ddos: boolean;
     wafEnabled: boolean;
-  }>({ credStuffing: false, ddos: false, wafEnabled: false });
+    hasTls: boolean;
+  }>({ credStuffing: false, ddos: false, wafEnabled: false, hasTls: false });
   const [learnStepIdx, setLearnStepIdx] = useState<number>(0);
 
   const handleIncidentAttackChange = useCallback(
-    (next: { credStuffing: boolean; ddos: boolean; wafEnabled: boolean }) => {
+    (next: {
+      credStuffing: boolean;
+      ddos: boolean;
+      wafEnabled: boolean;
+      hasTls: boolean;
+    }) => {
       setIncidentAttack((prev) =>
         prev.credStuffing === next.credStuffing &&
         prev.ddos === next.ddos &&
-        prev.wafEnabled === next.wafEnabled
+        prev.wafEnabled === next.wafEnabled &&
+        prev.hasTls === next.hasTls
           ? prev
           : next,
       );
@@ -160,11 +176,27 @@ export function App() {
       lastTierRef.current = 'nominal';
       lastEventSeqRef.current = 0;
       setSelectedNodeId(null);
+      setCustomDirty(false);
       setBaseRate(cfg.arrivals[0]?.ratePerS ?? 40);
       setSnapshot(readSnapshot(engine));
     },
     [preset, seed, mode],
   );
+
+  const hasUnsavedProgress =
+    (mode === 'incident' && incidentInProgress) || (mode === 'custom' && customDirty);
+  const hasUnsavedRef = useRef(hasUnsavedProgress);
+  hasUnsavedRef.current = hasUnsavedProgress;
+
+  useEffect(() => {
+    if (!hasUnsavedProgress) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasUnsavedProgress]);
 
   // Fixed-timestep rAF driver clamped to <= 0.1s (safe on background tabs)
   const playingRef = useRef(isPlaying);
@@ -239,7 +271,11 @@ export function App() {
         pendingPacketsRef.current.push(...engineRef.current.drainVisualPackets());
         syncNow();
       } else if (e.key.toLowerCase() === 'r') {
-        resetSimulation();
+        if (hasUnsavedRef.current) {
+          setPendingNav({ kind: 'reset' });
+        } else {
+          resetSimulation();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -252,7 +288,7 @@ export function App() {
     syncNow();
   };
 
-  const handleModeChange = (next: AppMode) => {
+  const applyModeChange = (next: AppMode) => {
     if (next === mode) return;
     setSelectedNodeId(null);
     setMode(next);
@@ -268,6 +304,32 @@ export function App() {
       resetSimulation(preset, seed, false);
     }
     playUiAckSfx();
+  };
+
+  const handleModeChange = (next: AppMode) => {
+    if (next === mode) return;
+    if (hasUnsavedProgress) {
+      setPendingNav({ kind: 'mode', next });
+      return;
+    }
+    applyModeChange(next);
+  };
+
+  const applyGoHome = () => {
+    setSelectedNodeId(null);
+    if (mode === 'custom' || engineRef.current.config.id === 'custom-architect') {
+      resetSimulation(preset, seed, false);
+    }
+    setMode('sandbox');
+    playUiAckSfx();
+  };
+
+  const handleGoHome = () => {
+    if (hasUnsavedProgress) {
+      setPendingNav({ kind: 'home' });
+      return;
+    }
+    applyGoHome();
   };
 
   const handleRunTeachDemo = (kind: TeachDemoKind) => {
@@ -325,6 +387,7 @@ export function App() {
       if (removedId && selectedNodeId === removedId) {
         setSelectedNodeId(null);
       }
+      setCustomDirty(true);
       playUiAckSfx();
       setSnapshot(readSnapshot(engine));
     },
@@ -422,6 +485,7 @@ export function App() {
     ) => {
       try {
         engineRef.current.updateNodeConfig(nodeId, patch);
+        if (mode === 'custom') setCustomDirty(true);
         syncNow();
       } catch {
         // Ignore transient updates targeting a node that just drained.
@@ -451,10 +515,11 @@ export function App() {
   const stealerFault = snapshot.faults.find((f) => f.kind === 'cred-stuffing');
   const hasCredStuffing = Boolean(stealerFault);
   const stealerTargetId = stealerFault?.nodeId ?? null;
-  const wafEnabled = Boolean(snapshot.defences.waf?.enabled);
+  const wafEnabled = nodeIds.has('waf') && Boolean(snapshot.defences.waf?.enabled);
   const mascotCredStuffing = mode === 'incident' ? incidentAttack.credStuffing : hasCredStuffing;
   const mascotDdos = mode === 'incident' ? incidentAttack.ddos : hasDdos;
   const mascotWafEnabled = mode === 'incident' ? incidentAttack.wafEnabled : wafEnabled;
+  const mascotHasTls = mode === 'incident' ? incidentAttack.hasTls : nodeIds.has('tls');
   const systemTier = computeSystemTier(snapshot.latest.nodes, baselineP95Ms);
 
   // Pick the highest-priority stressed/crashed node for live mascot reactions.
@@ -484,13 +549,7 @@ export function App() {
       <TopBar
         mode={mode}
         onModeChange={handleModeChange}
-        onGoHome={() => {
-          setSelectedNodeId(null);
-          if (mode === 'custom' || engineRef.current.config.id === 'custom-architect') {
-            resetSimulation(preset, seed, false);
-          }
-          setMode('sandbox');
-        }}
+        onGoHome={handleGoHome}
         preset={preset}
         onPresetChange={handlePresetChange}
         isPlaying={isPlaying}
@@ -640,6 +699,7 @@ export function App() {
             seed={seed}
             onQuizChoiceChange={setQuizChoiceKey}
             onQuizActiveChange={setQuizActive}
+            onInProgressChange={setIncidentInProgress}
             onAttackStateChange={handleIncidentAttackChange}
           />
         ) : (
@@ -675,6 +735,7 @@ export function App() {
         hasCredStuffing={mascotCredStuffing}
         hasDdos={mascotDdos}
         wafEnabled={mascotWafEnabled}
+        hasTls={mascotHasTls}
         canBoom={isLiveMode}
         onBoomNode={(nodeId) => {
           try {
@@ -687,6 +748,31 @@ export function App() {
         reducedMotion={reducedMotion}
       />
       <CustomCursor reducedMotion={reducedMotion} />
+      {pendingNav && (
+        <ConfirmDialog
+          title={mode === 'incident' ? 'Leave active incident quiz?' : 'Reset Custom Architect?'}
+          message={
+            mode === 'incident'
+              ? 'Your current incident run and quiz progress will be lost if you leave now.'
+              : 'Leaving or resetting will discard your custom node layout and configuration.'
+          }
+          confirmLabel={
+            pendingNav.kind === 'reset'
+              ? 'Reset Anyway'
+              : mode === 'incident'
+                ? 'Leave Quiz'
+                : 'Leave & Reset'
+          }
+          onCancel={() => setPendingNav(null)}
+          onConfirm={() => {
+            const act = pendingNav;
+            setPendingNav(null);
+            if (act.kind === 'mode') applyModeChange(act.next);
+            else if (act.kind === 'home') applyGoHome();
+            else resetSimulation();
+          }}
+        />
+      )}
     </div>
   );
 }

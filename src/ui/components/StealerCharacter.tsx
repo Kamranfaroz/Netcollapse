@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { playStealerHoverSfx, playStealerTapSfx } from '../sfx';
 
+export type StealerDefenseState = 'unprotected' | 'tls-shielded' | 'waf-blocked';
+
 export interface StealerCharacterProps {
   x: number;
   y: number;
   targetX: number;
   targetY: number;
   targetLabel: string;
-  blocked: boolean;
+  defenseState: StealerDefenseState;
   showBubbles: boolean;
   reducedMotion: boolean;
   draggable?: boolean;
@@ -25,7 +27,7 @@ export function StealerCharacter({
   targetX,
   targetY,
   targetLabel,
-  blocked,
+  defenseState,
   showBubbles,
   reducedMotion,
   draggable = false,
@@ -46,9 +48,21 @@ export function StealerCharacter({
   const sx = x + (dx / dist) * 18;
   const sy = y + (dy / dist) * 14 - 8;
 
-  const bubbleText = blocked ? 'WAF blocked my keys!' : 'Spraying leaked passwords!';
-  const bubbleW = Math.max(118, bubbleText.length * 5.6 + 14);
-  const statusTag = blocked ? 'BLOCKED BY WAF' : `HITTING ${targetLabel.toUpperCase()}`;
+  const isWafBlocked = defenseState === 'waf-blocked';
+  const isTlsShielded = defenseState === 'tls-shielded';
+  const isStopped = isWafBlocked || isTlsShielded;
+
+  const bubbleText = isWafBlocked
+    ? 'WAF blocked my keys!'
+    : isTlsShielded
+      ? "TLS encrypted! Can't read!"
+      : 'No Auth TLS! Reading passwords!';
+  const bubbleW = Math.max(122, bubbleText.length * 5.6 + 14);
+  const statusTag = isWafBlocked
+    ? 'BLOCKED BY WAF'
+    : isTlsShielded
+      ? 'STOPPED BY TLS'
+      : `READING · ${targetLabel.toUpperCase()}`;
 
   useEffect(() => {
     if (tapBurst === 0 || reducedMotion || !bodyRef.current) return;
@@ -79,7 +93,26 @@ export function StealerCharacter({
   }, [rattleNonce, reducedMotion]);
 
   const beamPath = `M${sx.toFixed(1)},${sy.toFixed(1)} L${ex.toFixed(1)},${ey.toFixed(1)}`;
-  const beamColor = isInvalidPlacement ? '#ff2e4c' : blocked ? '#c084fc' : '#ff2e4c';
+  const accent = isInvalidPlacement
+    ? '#ff2e4c'
+    : isWafBlocked
+      ? '#c084fc'
+      : isTlsShielded
+        ? '#38bdf8'
+        : '#ef6b78';
+  const textTint = isWafBlocked ? '#e9d5ff' : isTlsShielded ? '#bae6fd' : '#ffc5cc';
+  const borderTint = isWafBlocked
+    ? 'rgba(192, 132, 252, 0.5)'
+    : isTlsShielded
+      ? 'rgba(56, 189, 248, 0.55)'
+      : 'rgba(224, 79, 95, 0.5)';
+  const beamCls = isInvalidPlacement
+    ? 'is-invalid'
+    : isWafBlocked
+      ? 'is-blocked'
+      : isTlsShielded
+        ? 'is-tls'
+        : '';
 
   return (
     <g className="stealer-group stealer-entry" aria-label={`Password Stealer villain — ${statusTag}`}>
@@ -87,18 +120,18 @@ export function StealerCharacter({
       <g pointerEvents="none">
         <path
           d={beamPath}
-          stroke={beamColor}
-          strokeOpacity={blocked ? 0.35 : 0.25}
+          stroke={isInvalidPlacement ? '#ff2e4c' : accent}
+          strokeOpacity={isStopped ? 0.32 : 0.25}
           strokeWidth={4}
           fill="none"
         />
         <path
           d={beamPath}
-          className={`stealer-beam ${blocked ? 'is-blocked' : ''} ${isInvalidPlacement ? 'is-invalid' : ''}`}
+          className={`stealer-beam ${beamCls}`}
           fill="none"
         />
 
-        {blocked ? (
+        {isWafBlocked ? (
           <g transform={`translate(${ex.toFixed(1)}, ${ey.toFixed(1)})`}>
             <rect x={-5} y={-5} width={10} height={10} fill="#c084fc" opacity={0.28} />
             <path
@@ -107,6 +140,14 @@ export function StealerCharacter({
               strokeWidth={1.6}
               strokeLinecap="square"
             />
+          </g>
+        ) : isTlsShielded ? (
+          /* Crisp pixel padlock impact glyph showing Auth TLS encrypted the traffic */
+          <g transform={`translate(${ex.toFixed(1)}, ${ey.toFixed(1)})`} shapeRendering="crispEdges">
+            <rect x={-6} y={-6} width={12} height={12} fill="#38bdf8" opacity={0.2} />
+            <rect x={-3} y={-5} width={6} height={4} fill="none" stroke="#bae6fd" strokeWidth={1.5} />
+            <rect x={-4.5} y={-1} width={9} height={6} fill="#0b1520" stroke="#38bdf8" strokeWidth={1.2} />
+            <rect x={-1} y={1} width={2} height={2} fill="#bae6fd" />
           </g>
         ) : (
           !reducedMotion && (
@@ -138,14 +179,14 @@ export function StealerCharacter({
               width={bubbleW}
               height={16}
               fill="rgba(19, 14, 24, 0.96)"
-              stroke={blocked ? '#c084fc' : '#e04f5f'}
+              stroke={accent}
               strokeWidth={1}
             />
             <text
               x={bubbleW / 2}
               y={10.8}
               textAnchor="middle"
-              fill={blocked ? '#e9d5ff' : '#ffc5cc'}
+              fill={textTint}
               fontFamily="ui-monospace, Consolas, monospace"
               fontSize={8}
               fontWeight={600}
@@ -158,7 +199,7 @@ export function StealerCharacter({
         {/* Interactive pixel villain body */}
         <g
           ref={bodyRef}
-          className={`stealer-body ${blocked ? 'is-blocked' : ''} ${draggable ? 'is-draggable' : ''}`}
+          className={`stealer-body ${isStopped ? 'is-blocked' : ''} ${draggable ? 'is-draggable' : ''}`}
           role="button"
           tabIndex={0}
           aria-label="Password Stealer — hover, click, or drag to move"
@@ -209,8 +250,8 @@ export function StealerCharacter({
               {/* Shadowed face recess */}
               <rect x={4} y={4} width={8} height={4} fill="#0d0812" />
 
-              {/* Visor eyes — wide/rattled when blocked, sinister slit when spraying */}
-              {blocked ? (
+              {/* Visor eyes — wide/rattled when stopped by WAF or TLS, sinister slit when reading */}
+              {isStopped ? (
                 <>
                   <rect x={5} y={4} width={2} height={3} fill="#f0f2f8" />
                   <rect x={6} y={5} width={1} height={1} fill="#090b0f" />
@@ -227,7 +268,7 @@ export function StealerCharacter({
               )}
 
               {/* Golden skeleton key jabbing toward target */}
-              <g className={blocked ? '' : 'stealer-key'}>
+              <g className={isStopped ? '' : 'stealer-key'}>
                 <rect x={13} y={7} width={3} height={3} fill="#090b0f" />
                 <rect x={13} y={8} width={2} height={1} fill="#e8b85f" />
                 <rect x={15} y={8} width={4} height={1} fill="#fff2b2" />
@@ -243,7 +284,7 @@ export function StealerCharacter({
           x={0}
           y={33}
           textAnchor="middle"
-          fill={blocked ? '#c084fc' : '#ef6b78'}
+          fill={accent}
           fontFamily="ui-monospace, Consolas, monospace"
           fontSize={9}
           fontWeight={700}
@@ -252,24 +293,24 @@ export function StealerCharacter({
         >
           STEALER
         </text>
-        <g transform="translate(-44, 38)" pointerEvents="none">
+        <g transform="translate(-52, 38)" pointerEvents="none">
           <rect
             x={0}
             y={0}
-            width={88}
+            width={104}
             height={14}
             fill="rgba(19, 14, 24, 0.94)"
-            stroke={blocked ? 'rgba(192, 132, 252, 0.5)' : 'rgba(224, 79, 95, 0.5)'}
+            stroke={borderTint}
             strokeWidth={1}
           />
           <text
-            x={44}
+            x={52}
             y={9.8}
             textAnchor="middle"
-            fill={blocked ? '#e9d5ff' : '#ffc5cc'}
+            fill={textTint}
             fontFamily="ui-monospace, Consolas, monospace"
-            fontSize={7.2}
-            letterSpacing="0.06em"
+            fontSize={7.1}
+            letterSpacing="0.05em"
           >
             {statusTag}
           </text>

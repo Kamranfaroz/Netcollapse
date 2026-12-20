@@ -166,7 +166,7 @@ export function ChaosPanel({
                 <span>STEALER TARGET</span>
                 <span className="tabular">
                   DEF:{' '}
-                  <em className={hasWafOn ? 'is-on' : ''}>WAF</em> ·{' '}
+                  <em className={hasWaf && hasWafOn ? 'is-on' : ''}>WAF</em> ·{' '}
                   <em className={hasTls ? 'is-on' : ''}>TLS</em> ·{' '}
                   <em className={hasRlOn ? 'is-on' : ''}>RL</em>
                 </span>
@@ -191,6 +191,15 @@ export function ChaosPanel({
                       {t.label}
                     </button>
                   ))}
+              </div>
+              <div
+                className={`custom-stealer-note ${hasWaf && hasWafOn ? 'is-waf' : hasTls ? 'is-tls' : 'is-exposed'}`}
+              >
+                {hasWaf && hasWafOn
+                  ? 'WAF blocking stealer at edge'
+                  : hasTls
+                    ? 'Auth TLS stops plaintext reading'
+                    : 'No Auth TLS — stealer can read passwords!'}
               </div>
             </div>
           )}

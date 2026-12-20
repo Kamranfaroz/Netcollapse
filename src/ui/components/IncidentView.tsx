@@ -22,6 +22,7 @@ import {
 } from '../../sim';
 import { playSimEventSfx, playTierWarningSfx, playUiAckSfx, unlockSfx } from '../sfx';
 import { computeSystemTier, type StressTier } from '../stress';
+import { ConfirmDialog } from './ConfirmDialog';
 import { StageCanvas } from './StageCanvas';
 import { TelemetryDock } from './TelemetryDock';
 
@@ -107,10 +108,12 @@ export interface IncidentViewProps {
   seed: string;
   onQuizChoiceChange?: (choiceKey: string) => void;
   onQuizActiveChange?: (active: boolean) => void;
+  onInProgressChange?: (inProgress: boolean) => void;
   onAttackStateChange?: (state: {
     credStuffing: boolean;
     ddos: boolean;
     wafEnabled: boolean;
+    hasTls: boolean;
   }) => void;
 }
 
@@ -120,6 +123,7 @@ export function IncidentView({
   seed,
   onQuizChoiceChange,
   onQuizActiveChange,
+  onInProgressChange,
   onAttackStateChange,
 }: IncidentViewProps) {
   const [scenarioIdx, setScenarioIdx] = useState(0);
@@ -131,6 +135,9 @@ export function IncidentView({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [evaluation, setEvaluation] = useState<IncidentEvaluation | null>(null);
   const [copyStatus, setCopyStatus] = useState<string>('');
+  const [pendingAction, setPendingAction] = useState<
+    { kind: 'scenario'; idx: number } | { kind: 'reset' } | null
+  >(null);
   const [activeFaultEvents, setActiveFaultEvents] = useState<
     Array<{
       id: number;
@@ -177,10 +184,29 @@ export function IncidentView({
     [seed],
   );
 
-  const handleSelectScenario = (idx: number) => {
+  const inProgress = phase === 'running' || phase === 'decision' || phase === 'resolving';
+
+  const applySelectScenario = (idx: number) => {
     setScenarioIdx(idx);
     resetIncident(SCENARIOS[idx]!);
     playUiAckSfx();
+  };
+
+  const handleSelectScenario = (idx: number) => {
+    if (idx === scenarioIdx) return;
+    if (inProgress) {
+      setPendingAction({ kind: 'scenario', idx });
+      return;
+    }
+    applySelectScenario(idx);
+  };
+
+  const handleResetClick = () => {
+    if (inProgress) {
+      setPendingAction({ kind: 'reset' });
+      return;
+    }
+    resetIncident(scenario);
   };
 
   const phaseRef = useRef(phase);
@@ -191,10 +217,15 @@ export function IncidentView({
   }, [phase, onQuizActiveChange]);
 
   useEffect(() => {
+    onInProgressChange?.(inProgress);
+  }, [inProgress, onInProgressChange]);
+
+  useEffect(() => {
     return () => {
       onQuizActiveChange?.(false);
+      onInProgressChange?.(false);
     };
-  }, [onQuizActiveChange]);
+  }, [onQuizActiveChange, onInProgressChange]);
   const speedRef = useRef(speed);
   speedRef.current = speed;
   const scenarioRef = useRef(scenario);
@@ -385,19 +416,28 @@ export function IncidentView({
     phase !== 'briefing' &&
     phase !== 'complete' &&
     liveFaultEvents.some((ev) => ev.kind === 'ddos');
-  const incidentWafEnabled = Boolean(def.waf?.enabled);
+  const incidentHasTls = sample.nodes.some((n) => n.kind === 'encryption');
+  const incidentWafEnabled = Boolean(
+    def.waf?.enabled && sample.nodes.some((n) => n.kind === 'waf'),
+  );
 
   useEffect(() => {
     onAttackStateChange?.({
       credStuffing: incidentCredStuffing,
       ddos: incidentDdos,
       wafEnabled: incidentWafEnabled,
+      hasTls: incidentHasTls,
     });
-  }, [incidentCredStuffing, incidentDdos, incidentWafEnabled, onAttackStateChange]);
+  }, [incidentCredStuffing, incidentDdos, incidentWafEnabled, incidentHasTls, onAttackStateChange]);
 
   useEffect(() => {
     return () => {
-      onAttackStateChange?.({ credStuffing: false, ddos: false, wafEnabled: false });
+      onAttackStateChange?.({
+        credStuffing: false,
+        ddos: false,
+        wafEnabled: false,
+        hasTls: false,
+      });
     };
   }, [onAttackStateChange]);
   for (const ev of liveFaultEvents) {
@@ -528,7 +568,7 @@ export function IncidentView({
           <button
             type="button"
             className="sys-btn"
-            onClick={() => resetIncident(scenario)}
+            onClick={handleResetClick}
           >
             RESET
           </button>
@@ -845,6 +885,25 @@ export function IncidentView({
       </div>
 
       <TelemetryDock history={history} latest={sample} events={events} />
+
+      {pendingAction && (
+        <ConfirmDialog
+          title={pendingAction.kind === 'reset' ? 'Reset active incident quiz?' : 'Switch incident scenario?'}
+          message={
+            pendingAction.kind === 'reset'
+              ? 'Restarting now will erase your current incident run and choices.'
+              : 'Switching scenarios now will abandon your current incident run and quiz progress.'
+          }
+          confirmLabel={pendingAction.kind === 'reset' ? 'Reset Quiz' : 'Switch Scenario'}
+          onCancel={() => setPendingAction(null)}
+          onConfirm={() => {
+            const act = pendingAction;
+            setPendingAction(null);
+            if (act.kind === 'reset') resetIncident(scenario);
+            else applySelectScenario(act.idx);
+          }}
+        />
+      )}
     </div>
   );
 }

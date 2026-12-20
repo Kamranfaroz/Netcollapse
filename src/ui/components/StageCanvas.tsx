@@ -977,27 +977,33 @@ export function StageCanvas({
           const wafPos = layout.pos.get('waf');
           const tlsPos = layout.pos.get('tls');
           const explicitTargetPos = stealerTargetId ? layout.pos.get(stealerTargetId) : undefined;
-          const blocked = Boolean(wafEnabled && wafPos);
+          const wafBlocked = Boolean(wafEnabled && wafPos);
+          const tlsShielded = Boolean(!wafBlocked && tlsPos);
+          const defenseState = wafBlocked
+            ? 'waf-blocked'
+            : tlsShielded
+              ? 'tls-shielded'
+              : 'unprotected';
           const fallbackNode =
             sample.nodes.find((n) => n.id === 'lb') ??
             sample.nodes.find((n) => n.kind === 'api') ??
             sample.nodes[0];
           const fallbackPos = fallbackNode ? layout.pos.get(fallbackNode.id) : undefined;
-          const targetPos =
-            blocked && wafPos
-              ? wafPos
-              : explicitTargetPos ?? tlsPos ?? wafPos ?? fallbackPos;
+          const targetPos = wafBlocked && wafPos
+            ? wafPos
+            : tlsShielded && tlsPos
+              ? tlsPos
+              : explicitTargetPos ?? wafPos ?? fallbackPos;
           if (!targetPos) return null;
-          const targetLabel =
-            blocked && wafPos
-              ? 'WAF'
+          const targetLabel = wafBlocked && wafPos
+            ? 'WAF'
+            : tlsShielded && tlsPos
+              ? (nodeMap.get('tls')?.label ?? 'TLS')
               : stealerTargetId && explicitTargetPos
                 ? (nodeMap.get(stealerTargetId)?.label ?? stealerTargetId)
-                : tlsPos
-                  ? (nodeMap.get('tls')?.label ?? 'TLS')
-                  : wafPos
-                    ? 'WAF'
-                    : (fallbackNode?.label ?? 'API');
+                : wafPos
+                  ? 'WAF'
+                  : (fallbackNode?.label ?? 'API');
           const sx = Math.max(78, Math.min(280, (sourcePos.x + (wafPos?.x ?? sourcePos.x + 110)) * 0.5));
           const sy = sourcePos.y > 260 ? Math.max(76, sourcePos.y - 120) : Math.min(350, sourcePos.y + 124);
           const stealerPos = customPositions.stealer ?? { x: sx, y: sy };
@@ -1008,7 +1014,7 @@ export function StageCanvas({
               targetX={targetPos.x}
               targetY={targetPos.y}
               targetLabel={targetLabel}
-              blocked={blocked}
+              defenseState={defenseState}
               showBubbles={showBubbles}
               reducedMotion={reducedMotion}
               draggable

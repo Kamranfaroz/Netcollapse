@@ -118,14 +118,19 @@ const INTRO_LINES: Record<AppMode, readonly string[]> = {
 };
 
 const STEALER_LINES = [
-  'Password stealers hammering Auth! Turn on WAF!',
-  'Credential stuffing detected! Lock the gates!',
-  'Someone brought a leaked password list!',
+  'No Auth TLS! Stealer is reading plaintext passwords!',
+  'Password stealers reading logins! Add Auth TLS or WAF!',
+  'Someone brought a leaked password list — lock the gates!',
 ] as const;
 
 const STEALER_LEARN_LINES = [
-  'Password Stealer! He steals privacy — enable WAF!',
-  'Live attack! Stealer tries leaked passwords. Toggle WAF!',
+  'No Auth TLS! He can read passwords — add TLS or WAF!',
+  'Live attack! Without Auth TLS, passwords leak in plaintext!',
+] as const;
+
+const STEALER_TLS_LINES = [
+  'Auth TLS stopped plaintext reading! Add WAF to drop spray!',
+  'Passwords encrypted by TLS! Enable WAF to cut the load!',
 ] as const;
 
 const DDOS_LINES = [
@@ -440,7 +445,7 @@ function AuditorSprite({
   showScan?: boolean;
   showCable?: boolean;
   showRpg?: boolean;
-  threatMode?: 'none' | 'alert' | 'shielded';
+  threatMode?: 'none' | 'alert' | 'tls' | 'shielded';
 }) {
   const isMeme = gaze === 'meme-stare';
   const eyeOffsetX = gaze === 'quiz' ? -1 : 0;
@@ -572,6 +577,13 @@ function AuditorSprite({
           </g>
         )}
 
+        {threatMode === 'tls' && (
+          <g>
+            <rect x={10} y={-5} width={4} height={4} fill="#090b0f" />
+            <rect x={11} y={-4} width={2} height={2} fill="#38bdf8" />
+          </g>
+        )}
+
         {threatMode === 'shielded' && (
           <g>
             <rect x={10} y={-4} width={4} height={4} fill="#090b0f" />
@@ -684,6 +696,7 @@ export interface QuizMascotAgentProps {
   hasCredStuffing?: boolean;
   hasDdos?: boolean;
   wafEnabled?: boolean;
+  hasTls?: boolean;
   canBoom?: boolean;
   onBoomNode?: (nodeId: string) => void;
   reducedMotion: boolean;
@@ -702,6 +715,7 @@ export function QuizMascotAgent({
   hasCredStuffing = false,
   hasDdos = false,
   wafEnabled = false,
+  hasTls = false,
   canBoom = false,
   onBoomNode,
   reducedMotion,
@@ -738,6 +752,7 @@ export function QuizMascotAgent({
   const lastCredRef = useRef<boolean>(hasCredStuffing);
   const lastDdosRef = useRef<boolean>(hasDdos);
   const lastWafRef = useRef<boolean>(wafEnabled);
+  const lastTlsRef = useRef<boolean>(hasTls);
   const restoreTeachTimerRef = useRef<number | null>(null);
   const boomSeqRef = useRef(0);
   const rpgBusyRef = useRef(false);
@@ -1143,18 +1158,21 @@ export function QuizMascotAgent({
     const prevCred = lastCredRef.current;
     const prevDdos = lastDdosRef.current;
     const prevWaf = lastWafRef.current;
+    const prevTls = lastTlsRef.current;
     lastCredRef.current = hasCredStuffing;
     lastDdosRef.current = hasDdos;
     lastWafRef.current = wafEnabled;
+    lastTlsRef.current = hasTls;
 
     if (rpgBusyRef.current) return;
 
     const credStarted = !prevCred && hasCredStuffing;
     const ddosStarted = !prevDdos && hasDdos;
     const wafToggled = prevWaf !== wafEnabled && (hasCredStuffing || hasDdos);
+    const tlsToggled = prevTls !== hasTls && hasCredStuffing && !wafEnabled;
     const attackEnded = (prevCred || prevDdos) && !hasCredStuffing && !hasDdos;
 
-    if (!credStarted && !ddosStarted && !wafToggled) {
+    if (!credStarted && !ddosStarted && !wafToggled && !tlsToggled) {
       if (attackEnded && (sceneRef.current === 'auditor-idle' || sceneRef.current === 'auditor-return')) {
         setGaze(modeRef.current === 'learn' ? 'quiz' : 'user');
       }
@@ -1205,11 +1223,22 @@ export function QuizMascotAgent({
       return;
     }
 
+    if (tlsToggled) {
+      if (hasTls) {
+        speakThreat('Auth TLS added! Stealer can no longer read passwords!', 'squint');
+      } else {
+        speakThreat('Auth TLS removed! Stealer can read plaintext passwords!', 'wide');
+      }
+      return;
+    }
+
     if (credStarted) {
       const msg = wafEnabled
         ? 'Password Stealer spotted — WAF is already blocking him!'
-        : pick(isLearn ? STEALER_LEARN_LINES : STEALER_LINES);
-      speakThreat(msg, wafEnabled ? 'squint' : 'wide');
+        : hasTls
+          ? pick(STEALER_TLS_LINES)
+          : pick(isLearn ? STEALER_LEARN_LINES : STEALER_LINES);
+      speakThreat(msg, wafEnabled || hasTls ? 'squint' : 'wide');
       return;
     }
 
@@ -1219,7 +1248,7 @@ export function QuizMascotAgent({
         : pick(isLearn ? DDOS_LEARN_LINES : DDOS_LINES);
       speakThreat(msg, wafEnabled ? 'squint' : 'wide');
     }
-  }, [hasCredStuffing, hasDdos, wafEnabled, clearScheduled, pick, say, scheduleCycleExit]);
+  }, [hasCredStuffing, hasDdos, wafEnabled, hasTls, clearScheduled, pick, say, scheduleCycleExit]);
 
   // Auto-dodge on mode switch, inspector open, or quiz modal appearance
   useEffect(() => {
@@ -1643,8 +1672,14 @@ export function QuizMascotAgent({
   const whoLabel =
     speechVoice === 'intern' || speechVoice === 'muffled' ? 'INTERN' : 'AUDITOR';
   const attackActive = hasCredStuffing || hasDdos;
-  const threatMode: 'none' | 'alert' | 'shielded' =
-    paused || !attackActive ? 'none' : wafEnabled ? 'shielded' : 'alert';
+  const threatMode: 'none' | 'alert' | 'tls' | 'shielded' =
+    paused || !attackActive
+      ? 'none'
+      : wafEnabled
+        ? 'shielded'
+        : hasCredStuffing && hasTls && !hasDdos
+          ? 'tls'
+          : 'alert';
 
   const onLeftSide = typeof window !== 'undefined' && pos.x < window.innerWidth * 0.35;
   const nearTop = pos.y < 140;
@@ -1707,7 +1742,7 @@ export function QuizMascotAgent({
       >
         {showSpeech && (
           <div
-            className={`quiz-speech voice-${speechVoice} ${threatMode === 'alert' ? 'threat-alert' : threatMode === 'shielded' ? 'threat-shielded' : ''} ${onLeftSide ? 'align-left' : 'align-right'} ${nearTop ? 'pos-below' : 'pos-above'}`}
+            className={`quiz-speech voice-${speechVoice} ${threatMode === 'alert' ? 'threat-alert' : threatMode === 'tls' ? 'threat-tls' : threatMode === 'shielded' ? 'threat-shielded' : ''} ${onLeftSide ? 'align-left' : 'align-right'} ${nearTop ? 'pos-below' : 'pos-above'}`}
           >
             <span className="quiz-speech-who">{whoLabel}</span>
             <span className="quiz-speech-text">{speechShown}</span>
@@ -1765,7 +1800,7 @@ export function QuizMascotAgent({
               <button
                 ref={auditorBtnRef}
                 type="button"
-                className={`quiz-actor quiz-auditor variant-${variant} state-${scene} ${paused ? 'is-paused' : ''} ${threatMode === 'alert' ? 'is-threat' : threatMode === 'shielded' ? 'is-shielded' : ''} ${portalPhase !== 'none' ? `portal-${portalPhase}` : ''}`}
+                className={`quiz-actor quiz-auditor variant-${variant} state-${scene} ${paused ? 'is-paused' : ''} ${threatMode === 'alert' ? 'is-threat' : threatMode === 'tls' ? 'is-tls' : threatMode === 'shielded' ? 'is-shielded' : ''} ${portalPhase !== 'none' ? `portal-${portalPhase}` : ''}`}
                 onPointerDown={handleActorPointerDown}
                 onPointerEnter={handleHover}
                 onPointerLeave={handleLeave}
