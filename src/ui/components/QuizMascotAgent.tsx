@@ -1564,12 +1564,19 @@ export function QuizMascotAgent({
 
             {fingerWag && (
               <div className="quiz-finger-wag" aria-hidden="true">
-                <svg viewBox="0 0 12 18" width={26} height={38} shapeRendering="crispEdges">
-                  <rect x={4} y={0} width={4} height={9} fill="#090b0f" />
-                  <rect x={5} y={1} width={2} height={8} fill="#e6e9f5" />
-                  <rect x={2} y={7} width={9} height={9} fill="#090b0f" />
-                  <rect x={3} y={8} width={7} height={7} fill="#d2d6e0" />
-                  <rect x={3} y={13} width={7} height={2} fill="#464d6d" />
+                {/* Side-raised index finger (not middle) with tucked thumb & curled knuckles */}
+                <svg viewBox="0 0 14 18" width={28} height={36} shapeRendering="crispEdges">
+                  <rect x={2} y={0} width={4} height={9} fill="#090b0f" />
+                  <rect x={3} y={1} width={2} height={8} fill="#eceef4" />
+                  <rect x={0} y={8} width={3} height={5} fill="#090b0f" />
+                  <rect x={1} y={9} width={2} height={3} fill="#cfd6e8" />
+                  <rect x={2} y={7} width={11} height={9} fill="#090b0f" />
+                  <rect x={3} y={8} width={9} height={7} fill="#d2d6e0" />
+                  <rect x={6} y={7} width={2} height={5} fill="#090b0f" />
+                  <rect x={7} y={8} width={1} height={3} fill="#b5bccf" />
+                  <rect x={9} y={8} width={1} height={4} fill="#090b0f" />
+                  <rect x={10} y={9} width={2} height={3} fill="#b5bccf" />
+                  <rect x={3} y={13} width={9} height={2} fill="#464d6d" />
                 </svg>
               </div>
             )}

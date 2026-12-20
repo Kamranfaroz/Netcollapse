@@ -1438,8 +1438,8 @@ select:focus-visible {
 
 .event-item {
   display: grid;
-  grid-template-columns: 44px 1fr;
-  gap: 6px;
+  grid-template-columns: minmax(58px, auto) 1fr;
+  gap: 8px;
   color: var(--mute);
   padding: 2px 0;
   border-bottom: 1px solid rgba(31, 36, 48, 0.7);
@@ -1447,6 +1447,8 @@ select:focus-visible {
 
 .event-item .ev-t {
   color: var(--dim);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .event-item.warn {
