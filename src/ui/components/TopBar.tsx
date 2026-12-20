@@ -442,7 +442,7 @@ export function TopBar({
           type="button"
           className={`sys-btn ${sfxOn ? 'active' : ''}`}
           onClick={onToggleSfx}
-          title="SFX: toggle procedural Web Audio sound effects (off by default)"
+          title="SFX: toggle procedural Web Audio sound effects (on after first click)"
         >
           SFX
         </button>

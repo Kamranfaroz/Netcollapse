@@ -97,7 +97,7 @@ export function App() {
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
   );
-  const [sfxOn, setSfxOn] = useState<boolean>(false);
+  const [sfxOn, setSfxOn] = useState<boolean>(true);
   const [selfTestOpen, setSelfTestOpen] = useState<boolean>(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [quizChoiceKey, setQuizChoiceKey] = useState<string>('');

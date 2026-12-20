@@ -107,7 +107,7 @@ Every sprite has its own color signature, idle/hover/tap animations, and procedu
 - **Portal hopping and auto-dodge:** teleports cleanly instead of sliding over nodes, and moves clear of inspectors, quiz modals, docks, and replay logs. Fully draggable with a grounded shadow.
 - **Tap controls:** click him to toggle `Pause / Play`, `BOOM`, or `Reset corner`. Pausing locks him exactly where you placed him.
 - **BOOM launcher:** fires an oversized pixel rocket that shakes the stage and crashes a live node in Sandbox/Custom. He is less cooperative in stricter modes — though in Guided Tour, pushing your luck might eventually pay off.
-- **Live situational reactions:** reacts to node warnings/crashes, Password Stealer attacks (distinguishing missing/crashed Auth TLS, active TLS, and WAF blocks), Evil Botnet floods, and WAF toggles, with procedural pixel-voice blips (`BUB` / `FX` / `SFX` toggles in the top right; `SFX` starts off by default). Hovering plays his hover animation without cutting off a line mid-sentence; once the full text is on screen, hovering swaps to a fresh remark. When the simulation or mascot is paused, the Auditor freezes cleanly, shows a `PAUSED` badge, disables `BOOM` and timed faults, and only plays hover animation until Play resumes.
+- **Live situational reactions:** reacts to node warnings/crashes, Password Stealer attacks (distinguishing missing/crashed Auth TLS, active TLS, and WAF blocks), Evil Botnet floods, and WAF toggles, with procedural pixel-voice blips (`BUB` / `FX` / `SFX` toggles in the top right; `SFX` is on by default after the first click and can be muted anytime). Hovering plays his hover animation without cutting off a line mid-sentence; once the full text is on screen, hovering swaps to a fresh remark. When the simulation or mascot is paused, the Auditor freezes cleanly, shows a `PAUSED` badge, disables `BOOM` and timed faults, and only plays hover animation until Play resumes.
 - **Uninvited visitors:** keep watching while you play — the Auditor is not always alone, and he is quick to silence anyone who talks out of turn. Everything that drops in can be hovered, tapped, or dragged.
 
 ---
@@ -198,7 +198,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full technical map.
 
 - **Pure simulation core:** `src/sim/` has zero React, DOM, `Date.now()`, or `Math.random()`.
 - **UI timers note:** `setTimeout`/`setInterval` calls in `src/ui/` are strictly for visual/input polish (button pulses, copy toast, tap expressions, mascot roaming/typing, RPG wind-up). Zero simulation physics run on timers.
-- **Audio (SFX) mapping (`src/ui/sfx.ts`, off by default, muted until `SFX` is toggled on):**
+- **Audio (SFX) mapping (`src/ui/sfx.ts`, on by default at low gain `0.13` after first click; click `SFX` to mute):**
 
 | Function | Real Trigger |
 | :--- | :--- |
