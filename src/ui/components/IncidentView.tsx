@@ -278,9 +278,16 @@ export function IncidentView({
               ev.nodeId ??
               (ev.kind === 'cacheExpire'
                 ? 'cache'
-                : ev.kind === 'ddos' || ev.kind === 'credStuffing'
-                  ? 'source'
-                  : 'db');
+                : ev.kind === 'ddos'
+                  ? (eng.getLatestSample().nodes.find((n) => n.kind === 'waf')?.id ??
+                    eng.getLatestSample().nodes.find((n) => n.kind === 'dns')?.id ??
+                    eng.getLatestSample().nodes.find((n) => n.kind === 'lb')?.id ??
+                    'api-1')
+                  : ev.kind === 'credStuffing'
+                    ? (eng.getLatestSample().nodes.find((n) => n.kind === 'encryption')?.id ??
+                      eng.getLatestSample().nodes.find((n) => n.kind === 'waf')?.id ??
+                      'api-1')
+                    : 'db');
             const tag =
               ev.kind === 'ddos'
                 ? `BOTS +${ev.ratePerS ?? 200}`
@@ -442,9 +449,6 @@ export function IncidentView({
   }, [onAttackStateChange]);
   for (const ev of liveFaultEvents) {
     incidentCallouts.set(ev.nodeId, { label: ev.tag, severity: ev.severity });
-    if (ev.kind === 'credStuffing' && !incidentCallouts.has('source')) {
-      incidentCallouts.set('source', { label: 'PWD STEAL', severity: 'crit' });
-    }
   }
   for (const n of sample.nodes) {
     if (n.status === 'crashed') {
@@ -469,9 +473,9 @@ export function IncidentView({
     }
   }
 
-  // Surface excess request origin directly on Source (bots / retries).
+  // Keep Source strictly innocent (only client retries attach to Source); attribute attacks in status strip.
   const totalArr = Math.max(1, sample.arrivalsTotal);
-  const botPct =
+  const malPct =
     sample.arrivalsTotal > 0
       ? Math.round((sample.maliciousArrivalsTotal / totalArr) * 100)
       : 0;
@@ -479,30 +483,24 @@ export function IncidentView({
     sample.arrivalsTotal > 0
       ? Math.round((Math.max(0, sample.totalAttempts - sample.arrivalsTotal) / totalArr) * 100)
       : 0;
-  if (!incidentCallouts.has('source')) {
-    if (botPct >= 15 && retryPct >= 20) {
-      incidentCallouts.set('source', { label: 'BOT+RTY', severity: 'crit' });
-    } else if (botPct >= 15) {
-      incidentCallouts.set('source', {
-        label: `BOTS ${botPct}%`,
-        severity: botPct >= 30 ? 'crit' : 'warn',
-      });
-    } else if (retryPct >= 20) {
-      incidentCallouts.set('source', {
-        label: `RTY +${retryPct}%`,
-        severity: retryPct >= 40 ? 'crit' : 'warn',
-      });
-    }
+  if (!incidentCallouts.has('source') && retryPct >= 20) {
+    incidentCallouts.set('source', {
+      label: `RTY +${retryPct}%`,
+      severity: retryPct >= 40 ? 'crit' : 'warn',
+    });
   }
 
-  const originHint =
-    botPct >= 15 && retryPct >= 20
-      ? `BOTS ${botPct}% · RTY +${retryPct}% · `
-      : botPct >= 15
-        ? `BOTS ${botPct}% · `
-        : retryPct >= 20
-          ? `RTY +${retryPct}% · `
+  const attackLabel =
+    incidentDdos && incidentCredStuffing
+      ? `BOT+STEAL ${malPct}%`
+      : incidentCredStuffing
+        ? `STEAL ${malPct}%`
+        : incidentDdos
+          ? `BOTS ${malPct}%`
           : '';
+  const originHint =
+    (malPct >= 15 && attackLabel ? `${attackLabel} · ` : '') +
+    (retryPct >= 20 ? `RTY +${retryPct}% · ` : '');
 
   const triggerStatus =
     originHint +

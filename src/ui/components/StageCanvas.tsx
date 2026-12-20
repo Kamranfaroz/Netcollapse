@@ -604,38 +604,30 @@ export function StageCanvas({
   const lbPos = layout.pos.get('lb');
   const bucketPos = lbPos ? { x: lbPos.x - 66, y: lbPos.y } : null;
 
-  const sourceStress = Math.min(1, sample.rps / 220);
   const totalArr = Math.max(1, sample.arrivalsTotal);
-  const botPct =
-    sample.arrivalsTotal > 0
-      ? Math.round((sample.maliciousArrivalsTotal / totalArr) * 100)
-      : 0;
+  const legitShare =
+    sample.arrivalsTotal > 0 ? sample.legitArrivalsTotal / totalArr : 1;
+  // Source represents innocent users only; keep DDoS/Stealer load off Source's stress meter.
+  const sourceStress = Math.min(1, (sample.rps * legitShare) / 220);
   const retryPct =
     sample.arrivalsTotal > 0
       ? Math.round((Math.max(0, sample.totalAttempts - sample.arrivalsTotal) / totalArr) * 100)
       : 0;
-  const sourceOriginTag =
-    botPct >= 15 && retryPct >= 20
-      ? 'BOT+RTY'
-      : botPct >= 15
-        ? `BOTS ${botPct}%`
-        : retryPct >= 20
-          ? `RTY +${retryPct}%`
-          : '';
+  const sourceOriginTag = retryPct >= 20 ? `RTY +${retryPct}%` : '';
   const sourceBubble = sourceOriginTag
-    ? `${sample.rps.toFixed(0)}r · ${sourceOriginTag}`
-    : `${sample.rps.toFixed(0)} rps`;
+    ? `${(sample.rps * legitShare).toFixed(0)}r · ${sourceOriginTag}`
+    : `${(sample.rps * legitShare).toFixed(0)} rps`;
 
   const displayCallouts = useMemo(() => {
     const map = new Map<string, { label: string; severity: 'warn' | 'crit' }>(incidentCallouts);
     if (sourceOriginTag && !map.has('source')) {
       map.set('source', {
         label: sourceOriginTag,
-        severity: botPct >= 30 || retryPct >= 40 ? 'crit' : 'warn',
+        severity: retryPct >= 40 ? 'crit' : 'warn',
       });
     }
     return map;
-  }, [incidentCallouts, sourceOriginTag, botPct, retryPct]);
+  }, [incidentCallouts, sourceOriginTag, retryPct]);
 
   // Close inspector on Escape key for clean keyboard UX.
   useEffect(() => {
