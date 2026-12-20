@@ -81,6 +81,8 @@ export interface StageCanvasProps {
   onFastNode?: (nodeId: string) => void;
   onFixNode?: (nodeId: string) => void;
   allowControls?: boolean;
+  /** Disable dragging in strictly read-only views like website Traffic Replay. */
+  allowDragging?: boolean;
   customMode?: boolean;
   getNodeConfig?: (nodeId: string) => NodeConfig | undefined;
   onUpdateNodeConfig?: (
@@ -102,6 +104,8 @@ export interface StageCanvasProps {
   ddosActive?: boolean;
   /** Whether WAF defence is currently active (determines if Stealer / Botnet are blocked). */
   wafEnabled?: boolean;
+  /** Optional read-only extra SVG characters injected inside the stage (e.g. CDN / Redirect in Replay). */
+  extraLayer?: React.ReactNode;
   /** Mutable packet queue drained smoothly by the stage's rAF loop. */
   pendingPacketsRef: React.MutableRefObject<VisualPacketEvent[]>;
   isPlaying: boolean;
@@ -120,6 +124,7 @@ export function StageCanvas({
   onFastNode,
   onFixNode,
   allowControls = true,
+  allowDragging = true,
   customMode = false,
   getNodeConfig,
   onUpdateNodeConfig,
@@ -132,6 +137,7 @@ export function StageCanvas({
   stealerTargetId = null,
   ddosActive = false,
   wafEnabled = false,
+  extraLayer,
   pendingPacketsRef,
   isPlaying,
 }: StageCanvasProps) {
@@ -319,7 +325,7 @@ export function StageCanvas({
 
   const startNodeDrag = useCallback(
     (nodeId: string, e: React.PointerEvent<SVGElement>, originOverride?: Point) => {
-      if (e.button !== 0) return;
+      if (!allowDragging || e.button !== 0) return;
       const svg = svgRef.current;
       const origin = originOverride ?? layout.pos.get(nodeId);
       if (!svg || !origin) return;
@@ -348,7 +354,7 @@ export function StageCanvas({
         lastPos: origin,
       };
     },
-    [layout.pos],
+    [allowDragging, layout.pos],
   );
 
   // Ref-pooled SVG packet animation (ZERO 60Hz React setState).
@@ -887,8 +893,8 @@ export function StageCanvas({
           reducedMotion={reducedMotion}
           syntheticStress={sourceStress}
           syntheticBubble={sourceBubble}
-          draggable
-          onBodyPointerDown={(e) => startNodeDrag('source', e)}
+          draggable={allowDragging}
+          onBodyPointerDown={allowDragging ? (e) => startNodeDrag('source', e) : undefined}
           rattleNonce={rattleState.id === 'source' ? rattleState.nonce : 0}
           isInvalidPlacement={invalidNodeId === 'source' || rejectedNodeId === 'source'}
         />
@@ -911,8 +917,8 @@ export function StageCanvas({
               showBubbles={showBubbles}
               reducedMotion={reducedMotion}
               selected={selectedNodeId === node.id}
-              draggable
-              onBodyPointerDown={(e) => startNodeDrag(node.id, e)}
+              draggable={allowDragging}
+              onBodyPointerDown={allowDragging ? (e) => startNodeDrag(node.id, e) : undefined}
               rattleNonce={rattleState.id === node.id ? rattleState.nonce : 0}
               isInvalidPlacement={invalidNodeId === node.id || rejectedNodeId === node.id}
               onSelect={(id) => {
@@ -966,8 +972,8 @@ export function StageCanvas({
               wafDown={wafDown}
               showBubbles={showBubbles}
               reducedMotion={reducedMotion}
-              draggable
-              onBodyPointerDown={(e) => startNodeDrag('botnet', e, botnetPos)}
+              draggable={allowDragging}
+              onBodyPointerDown={allowDragging ? (e) => startNodeDrag('botnet', e, botnetPos) : undefined}
               onBodyClick={() => !suppressClickRef.current}
               rattleNonce={rattleState.id === 'botnet' ? rattleState.nonce : 0}
               isInvalidPlacement={invalidNodeId === 'botnet' || rejectedNodeId === 'botnet'}
@@ -1029,14 +1035,16 @@ export function StageCanvas({
               wafDown={wafDown}
               showBubbles={showBubbles}
               reducedMotion={reducedMotion}
-              draggable
-              onBodyPointerDown={(e) => startNodeDrag('stealer', e, stealerPos)}
+              draggable={allowDragging}
+              onBodyPointerDown={allowDragging ? (e) => startNodeDrag('stealer', e, stealerPos) : undefined}
               onBodyClick={() => !suppressClickRef.current}
               rattleNonce={rattleState.id === 'stealer' ? rattleState.nonce : 0}
               isInvalidPlacement={invalidNodeId === 'stealer' || rejectedNodeId === 'stealer'}
             />
           );
         })()}
+
+        {extraLayer}
       </svg>
 
       {hasCustomPositions && (

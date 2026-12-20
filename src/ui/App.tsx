@@ -113,6 +113,12 @@ export function App() {
     wafEnabled: boolean;
     hasTls: boolean;
   }>({ credStuffing: false, ddos: false, wafEnabled: false, hasTls: false });
+  const [replayAttack, setReplayAttack] = useState<{
+    credStuffing: boolean;
+    ddos: boolean;
+    wafEnabled: boolean;
+    hasTls: boolean;
+  }>({ credStuffing: false, ddos: false, wafEnabled: false, hasTls: false });
   const [learnStepIdx, setLearnStepIdx] = useState<number>(0);
 
   const handleIncidentAttackChange = useCallback(
@@ -123,6 +129,25 @@ export function App() {
       hasTls: boolean;
     }) => {
       setIncidentAttack((prev) =>
+        prev.credStuffing === next.credStuffing &&
+        prev.ddos === next.ddos &&
+        prev.wafEnabled === next.wafEnabled &&
+        prev.hasTls === next.hasTls
+          ? prev
+          : next,
+      );
+    },
+    [],
+  );
+
+  const handleReplayAttackChange = useCallback(
+    (next: {
+      credStuffing: boolean;
+      ddos: boolean;
+      wafEnabled: boolean;
+      hasTls: boolean;
+    }) => {
+      setReplayAttack((prev) =>
         prev.credStuffing === next.credStuffing &&
         prev.ddos === next.ddos &&
         prev.wafEnabled === next.wafEnabled &&
@@ -521,10 +546,30 @@ export function App() {
   const tlsUp = isNodeUp(tlsNode);
   const wafConfigEnabled = Boolean(snapshot.defences.waf?.enabled);
   const wafEffective = wafUp && wafConfigEnabled;
-  const mascotCredStuffing = mode === 'incident' ? incidentAttack.credStuffing : hasCredStuffing;
-  const mascotDdos = mode === 'incident' ? incidentAttack.ddos : hasDdos;
-  const mascotWafEnabled = mode === 'incident' ? incidentAttack.wafEnabled : wafEffective;
-  const mascotHasTls = mode === 'incident' ? incidentAttack.hasTls : tlsUp;
+  const mascotCredStuffing =
+    mode === 'incident'
+      ? incidentAttack.credStuffing
+      : mode === 'replay'
+        ? replayAttack.credStuffing
+        : hasCredStuffing;
+  const mascotDdos =
+    mode === 'incident'
+      ? incidentAttack.ddos
+      : mode === 'replay'
+        ? replayAttack.ddos
+        : hasDdos;
+  const mascotWafEnabled =
+    mode === 'incident'
+      ? incidentAttack.wafEnabled
+      : mode === 'replay'
+        ? replayAttack.wafEnabled
+        : wafEffective;
+  const mascotHasTls =
+    mode === 'incident'
+      ? incidentAttack.hasTls
+      : mode === 'replay'
+        ? replayAttack.hasTls
+        : tlsUp;
   const systemTier = computeSystemTier(snapshot.latest.nodes, baselineP95Ms);
 
   // Pick the highest-priority stressed/crashed node for live mascot reactions.
@@ -710,7 +755,11 @@ export function App() {
             onAttackStateChange={handleIncidentAttackChange}
           />
         ) : (
-          <ReplayPanel showBubbles={showBubbles} reducedMotion={reducedMotion} />
+          <ReplayPanel
+            showBubbles={showBubbles}
+            reducedMotion={reducedMotion}
+            onAttackStateChange={handleReplayAttackChange}
+          />
         )}
       </main>
 

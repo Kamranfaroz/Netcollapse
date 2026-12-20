@@ -5,4 +5,5 @@ export {
   ReplayParseError,
   type ParsedReplay,
   type ReplayEntry,
+  type ReplaySiteProfile,
 } from './parser';

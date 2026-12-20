@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import checkoutOutageRaw from '../../../examples/checkout-outage.har?raw';
+import flashSaleLogRaw from '../../../examples/flash-sale-access-log.json?raw';
+import messagingCdnRaw from '../../../examples/messaging-cdn-trace.har?raw';
 import {
   MAX_REPLAY_BYTES,
   MAX_REPLAY_ENTRIES,
@@ -93,5 +96,76 @@ describe('Offline HAR & JSON Access-Log Parser', () => {
     const parsed = parseReplayText(JSON.stringify(arr));
     expect(parsed.entries.length).toBe(MAX_REPLAY_ENTRIES);
     expect(parsed.warnings.some((w) => w.includes('Truncated'))).toBe(true);
+  });
+
+  it('infers website profile (CDN, redirects, messaging, external host, and plain http warning)', () => {
+    const har = JSON.stringify({
+      log: {
+        version: '1.2',
+        entries: [
+          {
+            startedDateTime: 'bad-date',
+            time: 12,
+            request: { method: 'GET', url: 'http://legacy.example/login' },
+            response: { status: 302, bodySize: 0 },
+            timings: { dns: 8, wait: 10, receive: 2 },
+          },
+          {
+            startedDateTime: '2026-12-20T09:00:01.000Z',
+            time: 9,
+            request: { method: 'GET', url: 'http://legacy.example/static/app.js' },
+            response: {
+              status: 200,
+              bodySize: 1200,
+              headers: [{ name: 'CF-Cache-Status', value: 'HIT' }],
+            },
+            timings: { wait: 6, receive: 3 },
+          },
+          {
+            startedDateTime: '2026-12-20T09:00:02.000Z',
+            time: 30,
+            request: { method: 'GET', url: 'https://chat.other.example/ws/messages' },
+            response: { status: 404, bodySize: 90 },
+            timings: { wait: 25, receive: 5 },
+          },
+        ],
+      },
+    });
+    const parsed = parseReplayText(har);
+    expect(parsed.siteProfile.primaryHost).toBe('legacy.example');
+    expect(parsed.siteProfile.externalHosts).toEqual(['chat.other.example']);
+    expect(parsed.siteProfile.hasDns).toBe(true);
+    expect(parsed.siteProfile.hasCdn).toBe(true);
+    expect(parsed.siteProfile.hasServer).toBe(true);
+    expect(parsed.siteProfile.hasExternal).toBe(true);
+    expect(parsed.siteProfile.hasPlainHttp).toBe(true);
+    expect(parsed.siteProfile.hasTls).toBe(false);
+    expect(parsed.siteProfile.siteKind).toBe('messaging');
+    expect(parsed.stats.redirects).toBe(1);
+    expect(parsed.stats.cacheHits).toBe(1);
+    expect(parsed.stats.clientErrors).toBe(1);
+    expect(parsed.warnings.some((w) => w.includes('unencrypted http://'))).toBe(true);
+  });
+
+  it('parses all three bundled example traces cleanly', () => {
+    const checkout = parseReplayText(checkoutOutageRaw);
+    expect(checkout.siteProfile.hasDns).toBe(true);
+    expect(checkout.siteProfile.hasWaf).toBe(true);
+    expect(checkout.siteProfile.hasTls).toBe(true);
+    expect(checkout.siteProfile.hasExternal).toBe(true);
+    expect(checkout.siteProfile.externalLabel).toBe('Payment');
+
+    const flash = parseReplayText(flashSaleLogRaw);
+    expect(flash.siteProfile.hasWaf).toBe(true);
+    expect(flash.siteProfile.hasCache).toBe(true);
+    expect(flash.siteProfile.hasExternal).toBe(true);
+
+    const msg = parseReplayText(messagingCdnRaw);
+    expect(msg.siteProfile.siteKind).toBe('messaging');
+    expect(msg.siteProfile.hasCdn).toBe(true);
+    expect(msg.siteProfile.hasServer).toBe(true);
+    expect(msg.siteProfile.hasExternal).toBe(true);
+    expect(msg.stats.redirects).toBe(1);
+    expect(msg.stats.cacheHits).toBe(3);
   });
 });
