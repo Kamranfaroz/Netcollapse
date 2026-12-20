@@ -75,7 +75,7 @@ export interface ReplaySiteProfile {
 }
 
 export interface ParsedReplay {
-  format: 'har' | 'json-log' | 'ndjson' | 'access-log';
+  format: 'har' | 'json-log' | 'ndjson' | 'access-log' | 'csv';
   entries: ReplayEntry[];
   durationMs: number;
   totalBytes: number;
@@ -105,6 +105,16 @@ const UNIV_RE = /\/(enroll|course|courses|student|grade|grades|registrar|campus)
 const CACHE_HINT_RE = /\/(catalog|product|products|drop|sku|items|search|feed)\b/i;
 const CLF_LINE_RE =
   /^\S+\s+\S+\s+\S+\s+\[([^\]]+)\]\s+"([A-Z]+)\s+(\S+)(?:\s+[^"]*)?"\s+(\d{3})\s+(\d+|-)(?:\s+(\d+(?:\.\d+)?))?/i;
+const PLAIN_LOG_RE =
+  /^\[?(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)\]?\s+\[?(ERROR|ERR|FATAL|CRITICAL|WARN|WARNING|INFO|DEBUG|TRACE)\]?[:\s-]+(.+)$/i;
+const ERROR_LEVEL_RE = /^(error|err|fatal|critical|crit|panic|alert|emerg)$/i;
+const WARN_LEVEL_RE = /^(warn|warning)$/i;
+const KNOWN_LOG_KEYS = [
+  'request', 'url', 'path', 'uri', 'endpoint', 'requestUrl',
+  'status', 'statusCode', 'code', 'httpStatus',
+  'level', 'severity', 'logLevel', 'message', 'msg', 'error', 'event',
+  'request_id', 'requestId',
+] as const;
 
 const MONTH_INDEX: Record<string, number> = {
   Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5,
@@ -226,7 +236,11 @@ function parseTimestampMs(raw: unknown, allowSmallNumber = true): number | null 
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
     if (!trimmed) return null;
-    const ms = Date.parse(trimmed);
+    // Treat naive "YYYY-MM-DD HH:mm:ss" timestamps as UTC so mixed logs don't shift by local TZ.
+    const normalizedIso = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(trimmed)
+      ? `${trimmed.replace(' ', 'T')}Z`
+      : trimmed;
+    const ms = Date.parse(normalizedIso);
     if (Number.isFinite(ms)) return ms;
     const asNum = Number(trimmed);
     if (Number.isFinite(asNum) && (allowSmallNumber || asNum >= 1_000_000_000)) return asNum;
@@ -256,10 +270,19 @@ function parseJsonLogItem(item: Record<string, unknown>, origIdx: number): {
     (typeof item.time === 'number' && item.time < 1_000_000_000 ? item.time : undefined);
   const durCheck = sanitizeNonNegNumber(rawDur, 0);
 
+  const rawLevel = sanitizeText(item.level ?? item.severity ?? item.logLevel, '', 16).toLowerCase();
+  const isErrorLevel = ERROR_LEVEL_RE.test(rawLevel);
+  const isWarnLevel = WARN_LEVEL_RE.test(rawLevel);
+
   const rawStatusNum = parseFiniteNumber(
     item.status ?? item.statusCode ?? item.code ?? item.httpStatus ?? resObj?.status,
   );
-  const status = rawStatusNum !== null ? Math.max(0, Math.trunc(rawStatusNum)) : 200;
+  const status =
+    rawStatusNum !== null
+      ? Math.max(0, Math.trunc(rawStatusNum))
+      : isErrorLevel
+        ? 500
+        : 200;
 
   const sizeCheck = sanitizeNonNegNumber(
     item.sizeBytes ?? item.bytes ?? item.bodySize ?? item.size ?? item.contentLength ?? resObj?.bodySize,
@@ -274,9 +297,26 @@ function parseJsonLogItem(item: Record<string, unknown>, origIdx: number): {
     parseTimestampMs(item.date) ??
     parseTimestampMs(item.time, false);
 
-  const urlMeta = parseUrlMeta(
-    item.path ?? item.url ?? item.uri ?? item.endpoint ?? item.requestUrl ?? reqObj?.url,
-  );
+  const rawUrl = item.path ?? item.url ?? item.uri ?? item.endpoint ?? item.requestUrl ?? reqObj?.url;
+  const rawMessage = item.message ?? item.msg ?? item.error ?? item.event ?? item.action;
+  const urlMeta =
+    rawUrl !== undefined && String(rawUrl).trim().length > 0
+      ? parseUrlMeta(rawUrl)
+      : {
+          path: sanitizeText(rawMessage, '/', 120),
+          host: '',
+          httpScheme: 'unknown' as const,
+        };
+
+  const explicitMethod = item.method ?? item.verb ?? item.httpMethod ?? reqObj?.method;
+  const defaultMethod = rawLevel
+    ? isErrorLevel
+      ? 'ERROR'
+      : isWarnLevel
+        ? 'WARN'
+        : rawLevel.toUpperCase()
+    : 'GET';
+
   const mime =
     typeof item.mimeType === 'string'
       ? item.mimeType
@@ -288,7 +328,7 @@ function parseJsonLogItem(item: Record<string, unknown>, origIdx: number): {
     clamped: durCheck.clamped,
     raw: {
       tsMs: ts,
-      method: sanitizeText(item.method ?? item.verb ?? item.httpMethod ?? reqObj?.method, 'GET', 12).toUpperCase(),
+      method: sanitizeText(explicitMethod, defaultMethod, 12).toUpperCase(),
       path: urlMeta.path,
       host: urlMeta.host,
       httpScheme: urlMeta.httpScheme,
@@ -318,8 +358,9 @@ function tryParseAccessLogLines(text: string): {
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]!.trim();
     if (!line || line.startsWith('#')) continue;
-    const m = line.match(CLF_LINE_RE);
-    if (!m) {
+    const clfMatch = line.match(CLF_LINE_RE);
+    const plainMatch = clfMatch ? null : line.match(PLAIN_LOG_RE);
+    if (!clfMatch && !plainMatch) {
       skipped += 1;
       continue;
     }
@@ -327,31 +368,124 @@ function tryParseAccessLogLines(text: string): {
       truncated = true;
       break;
     }
-    const urlMeta = parseUrlMeta(m[3]);
-    const status = Math.max(0, Number.parseInt(m[4]!, 10) || 0);
-    const sizeBytes = m[5] === '-' ? 0 : Math.max(0, Number.parseInt(m[5]!, 10) || 0);
-    const durRaw = m[6] !== undefined ? Number(m[6]) : 0;
-    const durationMs = Number.isFinite(durRaw) && durRaw >= 0 ? durRaw : 0;
 
-    items.push({
-      tsMs: parseClfTimestampMs(m[1]!),
-      method: sanitizeText(m[2], 'GET', 12).toUpperCase(),
-      path: urlMeta.path,
-      host: urlMeta.host,
-      httpScheme: urlMeta.httpScheme,
-      status,
-      durationMs,
-      sizeBytes,
-      malicious: status === 403,
-      isCacheHit: status === 304,
-      isStaticMime: false,
-      isHtmlDoc: false,
-      hasDnsTiming: false,
-      origIdx: items.length,
-    });
+    if (clfMatch) {
+      const urlMeta = parseUrlMeta(clfMatch[3]);
+      const status = Math.max(0, Number.parseInt(clfMatch[4]!, 10) || 0);
+      const sizeBytes = clfMatch[5] === '-' ? 0 : Math.max(0, Number.parseInt(clfMatch[5]!, 10) || 0);
+      const durRaw = clfMatch[6] !== undefined ? Number(clfMatch[6]) : 0;
+      const durationMs = Number.isFinite(durRaw) && durRaw >= 0 ? durRaw : 0;
+
+      items.push({
+        tsMs: parseClfTimestampMs(clfMatch[1]!),
+        method: sanitizeText(clfMatch[2], 'GET', 12).toUpperCase(),
+        path: urlMeta.path,
+        host: urlMeta.host,
+        httpScheme: urlMeta.httpScheme,
+        status,
+        durationMs,
+        sizeBytes,
+        malicious: status === 403,
+        isCacheHit: status === 304,
+        isStaticMime: false,
+        isHtmlDoc: false,
+        hasDnsTiming: false,
+        origIdx: items.length,
+      });
+    } else if (plainMatch) {
+      const lvl = plainMatch[2]!.toUpperCase();
+      const isErr = ERROR_LEVEL_RE.test(lvl);
+      const isWarn = WARN_LEVEL_RE.test(lvl);
+      items.push({
+        tsMs: parseTimestampMs(plainMatch[1]!),
+        method: isErr ? 'ERROR' : isWarn ? 'WARN' : lvl,
+        path: sanitizeText(plainMatch[3], '/', 120),
+        host: '',
+        httpScheme: 'unknown',
+        status: isErr ? 500 : 200,
+        durationMs: 0,
+        sizeBytes: 0,
+        malicious: false,
+        isCacheHit: false,
+        isStaticMime: false,
+        isHtmlDoc: false,
+        hasDnsTiming: false,
+        origIdx: items.length,
+      });
+    }
   }
 
   return items.length > 0 ? { items, skipped, truncated } : null;
+}
+
+function splitCsvRow(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!;
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function tryParseCsv(text: string): {
+  items: RawParsedItem[];
+  skipped: number;
+  clamped: number;
+  truncated: boolean;
+} | null {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length < 2) return null;
+  const headers = splitCsvRow(lines[0]!).map((h) => h.trim());
+  const lower = new Set(headers.map((h) => h.toLowerCase()));
+  const knownCount = [
+    'timestamp', 'timestampms', 'ts', 'time', 'date',
+    'url', 'path', 'uri', 'endpoint', 'message', 'msg',
+    'status', 'statuscode', 'code', 'level', 'severity',
+    'duration', 'durationms', 'latencyms', 'responsetime', 'method',
+  ].filter((k) => lower.has(k)).length;
+  if (knownCount < 2) return null;
+
+  const items: RawParsedItem[] = [];
+  let skipped = 0;
+  let clamped = 0;
+  let truncated = false;
+
+  for (let i = 1; i < lines.length; i += 1) {
+    const cols = splitCsvRow(lines[i]!);
+    if (cols.length < 2) {
+      skipped += 1;
+      continue;
+    }
+    if (items.length >= MAX_REPLAY_ENTRIES) {
+      truncated = true;
+      break;
+    }
+    const obj: Record<string, unknown> = {};
+    for (let c = 0; c < headers.length; c += 1) {
+      const key = headers[c];
+      if (key) obj[key] = cols[c] ?? '';
+    }
+    const res = parseJsonLogItem(obj, items.length);
+    if (res.clamped) clamped += 1;
+    items.push(res.raw);
+  }
+
+  return items.length > 0 ? { items, skipped, clamped, truncated } : null;
 }
 
 function tryParseNdjson(text: string): {
@@ -499,7 +633,7 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
         });
       }
     } else {
-      // Support plain arrays plus common log wrapper objects ({ entries / requests / items / data }).
+      // Support plain arrays, log wrapper objects, and single structured/HTTP log objects.
       const list = Array.isArray(parsed)
         ? parsed
         : isRecord(parsed)
@@ -511,15 +645,25 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
                 ? parsed.items
                 : Array.isArray(parsed.data)
                   ? parsed.data
-                  : isRecord(parsed.request) || 'url' in parsed || 'path' in parsed || 'status' in parsed
-                    ? [parsed]
-                    : null
+                  : Array.isArray(parsed.logs)
+                    ? parsed.logs
+                    : Array.isArray(parsed.events)
+                      ? parsed.events
+                      : Array.isArray(parsed.records)
+                        ? parsed.records
+                        : Array.isArray(parsed.rows)
+                          ? parsed.rows
+                          : Array.isArray(parsed.hits)
+                            ? parsed.hits
+                            : KNOWN_LOG_KEYS.some((k) => k in parsed)
+                              ? [parsed]
+                              : null
           : null;
 
       if (!list) {
         throw new ReplayParseError(
           'UNSUPPORTED_FORMAT',
-          'Expected HAR 1.2, JSON log array, NDJSON, or Nginx/Apache access log.',
+          'Expected HAR 1.2, JSON log (array/object/wrapper), NDJSON, CSV, or access/app log.',
         );
       }
 
@@ -554,10 +698,19 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
         skippedInvalid = clf.skipped;
         truncated = clf.truncated;
       } else {
-        throw new ReplayParseError(
-          'INVALID_JSON',
-          'File is not valid HAR 1.2, JSON log, NDJSON, or Nginx/Apache access log.',
-        );
+        const csv = tryParseCsv(cleanText);
+        if (csv) {
+          format = 'csv';
+          rawItems.push(...csv.items);
+          skippedInvalid = csv.skipped;
+          clampedTimings = csv.clamped;
+          truncated = csv.truncated;
+        } else {
+          throw new ReplayParseError(
+            'INVALID_JSON',
+            'File is not valid HAR 1.2, JSON log, NDJSON, CSV, or access/app log.',
+          );
+        }
       }
     }
   }

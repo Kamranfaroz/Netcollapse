@@ -476,7 +476,7 @@ export function ReplayPanel({
         </div>
 
         <p style={{ margin: 0, fontSize: 11.5, color: 'var(--mute)', lineHeight: 1.45 }}>
-          Read-only replay of an exported <code>.har</code>, JSON log, NDJSON, or Nginx/Apache access log. Zero network calls.
+          Read-only replay of an exported <code>.har</code>, JSON log, NDJSON, CSV, or access/app log. Zero network calls.
         </p>
 
         <div
@@ -493,12 +493,12 @@ export function ReplayPanel({
             if (file) void handleFile(file);
           }}
         >
-          <span>Drop .har / .json / .ndjson / .log (≤10 MB)</span>
+          <span>Drop .har / .json / .ndjson / .csv / .log (≤10 MB)</span>
           <label className="sys-btn" style={{ display: 'inline-flex', alignItems: 'center', marginTop: 6 }}>
             [ CHOOSE FILE ]
             <input
               type="file"
-              accept=".har,.json,.jsonl,.ndjson,.log,.txt,application/json,text/plain"
+              accept=".har,.json,.jsonl,.ndjson,.csv,.log,.txt,application/json,text/csv,text/plain"
               style={{ display: 'none' }}
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -684,20 +684,22 @@ export function ReplayPanel({
                 key={e.index}
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: '64px 48px 42px 1fr 56px 56px',
+                  gridTemplateColumns: '64px 56px 42px 1fr 56px 56px',
                   gap: 8,
                   padding: '2px 0',
                   borderBottom: '1px solid var(--line)',
                 }}
               >
                 <span className="tabular" style={{ color: 'var(--dim)' }}>+{(e.offsetMs / 1000).toFixed(2)}s</span>
-                <span style={{ color: 'var(--ac-2)' }}>{e.method}</span>
+                <span style={{ color: e.method === 'ERROR' ? '#ff8ca0' : e.method === 'WARN' ? '#e8b85f' : 'var(--ac-2)' }}>
+                  {e.method}
+                </span>
                 <span
                   style={{
                     color:
                       e.status >= 500 || e.status === 0 || e.status === 429 || e.status === 403
                         ? '#ff8ca0'
-                        : e.isRedirect || e.isClientError
+                        : e.isRedirect || e.isClientError || e.method === 'WARN'
                           ? '#e8b85f'
                           : e.isCacheHit
                             ? '#7dd3fc'

@@ -256,4 +256,53 @@ describe('Offline HAR & JSON Access-Log Parser', () => {
     expect(clf.stats.clientErrors).toBe(1);
     expect(clf.entries[2]!.sizeBytes).toBe(0);
   });
+
+  it('parses single structured JSON error logs, CSV logs, and timestamped plain-text app logs', () => {
+    const singleErr = parseReplayText(JSON.stringify({
+      timestamp: '2022-12-23T12:34:56Z',
+      level: 'error',
+      message: 'There was an error processing the request',
+      request_id: '1234567890',
+      user_id: 'abcdefghij',
+    }));
+    expect(singleErr.format).toBe('json-log');
+    expect(singleErr.entries.length).toBe(1);
+    expect(singleErr.entries[0]!.method).toBe('ERROR');
+    expect(singleErr.entries[0]!.status).toBe(500);
+    expect(singleErr.entries[0]!.outcome).toBe('503');
+    expect(singleErr.entries[0]!.path).toBe('There was an error processing the request');
+
+    const wrappedLevels = parseReplayText(JSON.stringify({
+      logs: [
+        { timestamp: '2026-12-20T12:00:00Z', level: 'info', message: 'Boot complete' },
+        { timestamp: '2026-12-20T12:00:01Z', level: 'warn', message: 'Retrying db connection' },
+        { timestamp: '2026-12-20T12:00:02Z', level: 'fatal', message: 'Pool exhausted' },
+      ],
+    }));
+    expect(wrappedLevels.entries[0]!.status).toBe(200);
+    expect(wrappedLevels.entries[1]!.method).toBe('WARN');
+    expect(wrappedLevels.entries[1]!.status).toBe(200);
+    expect(wrappedLevels.entries[2]!.status).toBe(500);
+
+    const csv = parseReplayText([
+      'timestamp,method,path,status,durationMs',
+      '2026-12-20T12:00:00Z,GET,"/api/items",200,45',
+      '2026-12-20T12:00:01Z,POST,"/api/checkout",503,610',
+    ].join('\n'));
+    expect(csv.format).toBe('csv');
+    expect(csv.entries.length).toBe(2);
+    expect(csv.entries[1]!.status).toBe(503);
+    expect(csv.entries[1]!.durationMs).toBe(610);
+
+    const plain = parseReplayText([
+      '2026-12-20T12:34:56Z ERROR Connection timeout',
+      '[2026-12-20 12:34:57] WARN Retrying request',
+      '2026-12-20T12:34:58Z INFO Recovered cleanly',
+    ].join('\n'));
+    expect(plain.format).toBe('access-log');
+    expect(plain.entries.length).toBe(3);
+    expect(plain.entries[0]!.status).toBe(500);
+    expect(plain.entries[1]!.method).toBe('WARN');
+    expect(plain.entries[2]!.status).toBe(200);
+  });
 });
