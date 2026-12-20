@@ -76,7 +76,9 @@ export function ChaosPanel({
   const hasStorm = activeFaults.some((f) => f.kind === 'retry-storm');
   const hasDbSlow = activeFaults.some((f) => f.kind === 'latency' && f.nodeId === 'db' && f.magnitude > 1);
   const hasExtSlow = activeFaults.some((f) => f.kind === 'latency' && f.nodeId === 'external' && f.magnitude > 1);
-  const hasApiCrash = activeFaults.some((f) => f.kind === 'crash');
+  const hasApiCrash = activeFaults.some(
+    (f) => f.kind === 'crash' && (f.nodeId?.startsWith('api-') ?? false),
+  );
 
   return (
     <aside className="side-panel" aria-label="Chaos injectors">
