@@ -154,6 +154,7 @@ select:focus-visible {
 }
 
 .brand-mark {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -161,8 +162,22 @@ select:focus-visible {
   transition: transform 180ms var(--ease-spring);
 }
 
-.brand-mark svg {
+.brand-logo-svg {
+  position: relative;
+  z-index: 1;
   display: block;
+}
+
+.brand-peek-bot {
+  position: absolute;
+  top: 0;
+  left: 4px;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: center bottom;
+  transform: translateY(4px) scale(0.86);
+  transition: transform 200ms var(--ease-out), opacity 140ms var(--ease-out);
 }
 
 .brand-plate,
@@ -282,9 +297,24 @@ select:focus-visible {
   .brand-btn:not(.is-reduced):hover .brand-spark-grp {
     transform: rotate(135deg) scale(1.2);
   }
+
+  .brand-btn:not(.is-reduced):hover .brand-peek-bot {
+    opacity: 1;
+    transform: translateY(-7.2px) rotate(-5deg) scale(1);
+    transition: transform 240ms var(--ease-spring), opacity 140ms var(--ease-out);
+  }
+
+  .brand-btn:not(.is-reduced):active .brand-peek-bot {
+    opacity: 0.9;
+    transform: translateY(-2px) scale(0.92);
+    transition: transform 90ms var(--ease-out), opacity 90ms var(--ease-out);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .brand-peek-bot {
+    display: none;
+  }
   .brand-btn .brand-mark,
   .brand-btn .brand-pillar-l,
   .brand-btn .brand-pillar-r,

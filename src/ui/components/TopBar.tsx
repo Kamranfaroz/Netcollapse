@@ -219,7 +219,25 @@ export function TopBar({
           aria-label="NetCollapse home"
         >
           <span ref={brandBadgeRef} className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width={26} height={26} fill="none">
+            {/* Miniature Auditor bot peeking from behind the logo plate on hover */}
+            <svg className="brand-peek-bot" viewBox="0 0 18 11" width={18} height={11} shapeRendering="crispEdges">
+              <rect x={2} y={0} width={3} height={2} fill="#090b0f" />
+              <rect x={3} y={1} width={1} height={1} fill="#464b68" />
+              <rect x={13} y={0} width={3} height={2} fill="#090b0f" />
+              <rect x={14} y={1} width={1} height={1} fill="#464b68" />
+              <rect x={2} y={2} width={14} height={9} fill="#090b0f" />
+              <rect x={3} y={3} width={12} height={8} fill="#2d3247" />
+              <rect x={3} y={3} width={12} height={1} fill="#4d5478" />
+              <rect x={4} y={5} width={10} height={4} fill="#0e1019" />
+              <rect x={5} y={6} width={2} height={2} fill="#e8b85f" />
+              <rect x={5} y={6} width={1} height={1} fill="#fff4d6" />
+              <rect x={11} y={6} width={2} height={2} fill="#e8b85f" />
+              <rect x={11} y={6} width={1} height={1} fill="#fff4d6" />
+              <rect x={10} y={5} width={4} height={1} fill="#8fa6ec" />
+              <rect x={10} y={8} width={4} height={1} fill="#8fa6ec" />
+              <rect x={13} y={6} width={1} height={2} fill="#8fa6ec" />
+            </svg>
+            <svg className="brand-logo-svg" viewBox="0 0 32 32" width={26} height={26} fill="none">
               <defs>
                 <linearGradient id="nc-hdr-bg" x1="0" y1="0" x2="1" y2="1">
                   <stop offset="0%" stopColor="#172245" />
