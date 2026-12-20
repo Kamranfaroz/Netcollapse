@@ -751,38 +751,38 @@ export function StageCanvas({
           </g>
         )}
 
-        {/* Part-wise Incident Trigger / Effect Callouts */}
+        {/* Compact Part-wise Incident Trigger / Effect Callouts */}
         {incidentCallouts &&
           Array.from(incidentCallouts.entries()).map(([nodeId, callout]) => {
             const p = layout.pos.get(nodeId);
             if (!p) return null;
-            const w = Math.max(66, Math.min(132, callout.label.length * 6.1 + 14));
+            const w = Math.max(44, Math.min(76, callout.label.length * 5.6 + 10));
             const color = callout.severity === 'crit' ? '#e04f5f' : '#d49a3a';
             const textColor = callout.severity === 'crit' ? '#ffc5cc' : '#f6d38b';
             return (
               <g
                 key={`callout-${nodeId}`}
-                transform={`translate(${p.x - w / 2}, ${p.y - 58})`}
+                transform={`translate(${p.x - w / 2}, ${p.y - 48})`}
                 pointerEvents="none"
               >
                 <rect
                   x={0}
                   y={0}
                   width={w}
-                  height={16}
+                  height={14}
                   fill="rgba(19,22,30,0.96)"
                   stroke={color}
-                  strokeWidth={1.1}
+                  strokeWidth={1}
                 />
                 <text
                   x={w / 2}
-                  y={11}
+                  y={9.8}
                   textAnchor="middle"
                   fill={textColor}
                   fontFamily="ui-monospace, Consolas, monospace"
-                  fontSize={8.2}
+                  fontSize={7.6}
                   fontWeight={700}
-                  letterSpacing="0.06em"
+                  letterSpacing="0.05em"
                 >
                   {callout.label}
                 </text>

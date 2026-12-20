@@ -239,11 +239,11 @@ export function IncidentView({
               ev.kind === 'ddos'
                 ? `BOTS +${ev.ratePerS ?? 200}`
                 : ev.kind === 'cacheExpire'
-                  ? 'TTL EXPIRED'
+                  ? 'TTL EXP'
                   : ev.kind === 'latencySpike'
-                    ? `SPIKE ×${ev.factor ?? 6}`
+                    ? `SLOW ×${ev.factor ?? 6}`
                     : ev.kind === 'nodeCrash'
-                      ? 'CRASHED'
+                      ? 'CRASH'
                       : `RETRY ×${ev.factor ?? 6}`;
             const severity: 'warn' | 'crit' =
               ev.kind === 'nodeCrash' || ev.kind === 'retryStorm' || ev.kind === 'ddos'
@@ -361,9 +361,9 @@ export function IncidentView({
   }
   for (const n of sample.nodes) {
     if (n.status === 'crashed') {
-      incidentCallouts.set(n.id, { label: 'CRASH 503', severity: 'crit' });
+      incidentCallouts.set(n.id, { label: 'CRASH', severity: 'crit' });
     } else if (n.breakerState === 'OPEN') {
-      incidentCallouts.set(n.id, { label: 'BREAKER OPEN', severity: 'crit' });
+      incidentCallouts.set(n.id, { label: 'OPEN', severity: 'crit' });
     } else if (n.errorRate >= 0.08 && !incidentCallouts.has(n.id)) {
       incidentCallouts.set(n.id, {
         label: `ERR ${(n.errorRate * 100).toFixed(0)}%`,
@@ -371,12 +371,12 @@ export function IncidentView({
       });
     } else if (n.queueFill >= 0.45 && !incidentCallouts.has(n.id)) {
       incidentCallouts.set(n.id, {
-        label: `QUEUE ${(n.queueFill * 100).toFixed(0)}%`,
+        label: `Q ${(n.queueFill * 100).toFixed(0)}%`,
         severity: n.queueFill >= 0.75 ? 'crit' : 'warn',
       });
     } else if (n.p95Ms >= scenario.baselineP95Ms * 2.5 && !incidentCallouts.has(n.id)) {
       incidentCallouts.set(n.id, {
-        label: `SLOW ${(n.p95Ms / 1000).toFixed(1)}s`,
+        label: `${(n.p95Ms / 1000).toFixed(1)}s`,
         severity: 'warn',
       });
     }
@@ -394,8 +394,10 @@ export function IncidentView({
     return { id, name, ...info };
   });
 
+  const latestEvent = liveFaultEvents.length > 0 ? liveFaultEvents[liveFaultEvents.length - 1] : undefined;
+
   return (
-    <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr) 172px', minHeight: 0 }}>
+    <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateRows: 'auto auto minmax(0, 1fr) 172px', minHeight: 0 }}>
       {/* Incident Scenario Bar */}
       <div
         style={{
@@ -456,6 +458,38 @@ export function IncidentView({
         </div>
       </div>
 
+      {/* Clean single-line Incident Status Strip (outside the SVG stage — zero overlap) */}
+      <div className="incident-strip" aria-live="polite">
+        {phase === 'running' || phase === 'resolving' ? (
+          <>
+            <div className="incident-strip-left">
+              <span className={`incident-strip-state ${latestEvent?.severity === 'crit' ? 'is-crit' : latestEvent ? 'is-warn' : ''}`}>
+                {phase === 'running' ? 'MONITORING' : 'MITIGATING'}
+              </span>
+              {latestEvent ? (
+                <>
+                  <span className={`incident-feed-node is-${latestEvent.severity}`}>
+                    {latestEvent.nodeId.toUpperCase()}
+                  </span>
+                  <span className="incident-strip-desc">{latestEvent.description}</span>
+                </>
+              ) : (
+                <span className="incident-strip-desc">Nominal traffic passing through pipeline</span>
+              )}
+            </div>
+            <span className="incident-strip-trigger tabular">{triggerStatus}</span>
+          </>
+        ) : (
+          <span className="incident-strip-desc">
+            {phase === 'briefing'
+              ? `${scenario.subtitle} — review briefing and start`
+              : phase === 'decision'
+                ? `Trigger fired at T+${sample.timeS.toFixed(1)}s — select response`
+                : `Completed · ${scenario.title}`}
+          </span>
+        )}
+      </div>
+
       {/* Main Live Stage + Anchored Overlays */}
       <div style={{ position: 'relative', minHeight: 0, overflow: 'hidden', display: 'flex' }}>
         <StageCanvas
@@ -475,28 +509,6 @@ export function IncidentView({
           pendingPacketsRef={pendingPacketsRef}
           isPlaying={isPlaying}
         />
-
-        {/* Part-wise live incident activity banner */}
-        {(phase === 'running' || phase === 'resolving') && (
-          <div className="incident-feed" aria-live="polite">
-            <div className="incident-feed-head tabular">
-              <span>{phase === 'running' ? 'MONITORING' : 'MITIGATING'}</span>
-              <span className="incident-feed-trigger">{triggerStatus}</span>
-            </div>
-            {liveFaultEvents.length === 0 ? (
-              <div className="incident-feed-row">
-                <span className="incident-feed-desc">Nominal traffic passing through pipeline</span>
-              </div>
-            ) : (
-              liveFaultEvents.slice(-2).map((ev) => (
-                <div key={ev.id} className={`incident-feed-row is-${ev.severity}`}>
-                  <span className="incident-feed-node">{ev.nodeId.toUpperCase()}</span>
-                  <span className="incident-feed-desc">{ev.description}</span>
-                </div>
-              ))
-            )}
-          </div>
-        )}
 
         {/* Briefing Overlay */}
         {phase === 'briefing' && (
@@ -562,17 +574,18 @@ export function IncidentView({
                 </div>
                 <h2 className="incident-title">Choose incident response</h2>
                 {affectedParts.length > 0 && (
-                  <div className="incident-affected-strip">
-                    <span className="incident-affected-label">AFFECTED</span>
-                    {affectedParts.slice(0, 5).map((part) => (
+                  <p className="incident-affected-line tabular">
+                    <span className="incident-affected-label">AFFECTED:</span>{' '}
+                    {affectedParts.slice(0, 4).map((part, idx) => (
                       <span
                         key={part.id}
-                        className={`incident-affected-chip is-${part.severity}`}
+                        className={part.severity === 'crit' ? 'is-crit' : 'is-warn'}
                       >
-                        {part.name} · {part.label}
+                        {idx > 0 ? ' · ' : ''}
+                        {part.name} ({part.label})
                       </span>
                     ))}
-                  </div>
+                  </p>
                 )}
               </div>
 
