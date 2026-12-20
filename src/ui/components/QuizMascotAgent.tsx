@@ -764,6 +764,7 @@ export function QuizMascotAgent({
   const teachLineRef = useRef<string | undefined>(teachLine);
   teachLineRef.current = teachLine;
   const learnBoomCountRef = useRef(0);
+  const learnBoomThresholdRef = useRef(0);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const hasMovedRef = useRef(hasMoved);
@@ -1117,6 +1118,7 @@ export function QuizMascotAgent({
     }
     if (mode !== 'learn') {
       learnBoomCountRef.current = 0;
+      learnBoomThresholdRef.current = 0;
       return;
     }
     clearScheduled();
@@ -1511,17 +1513,26 @@ export function QuizMascotAgent({
       return;
     }
     if (modeRef.current === 'learn') {
+      if (learnBoomThresholdRef.current === 0) {
+        // Pick a fresh unpredictable refusal streak (2–5 clicks) per lesson/explosion.
+        learnBoomThresholdRef.current = 2 + Math.floor(rngRef.current() * 4);
+      }
       learnBoomCountRef.current += 1;
-      if (learnBoomCountRef.current < 3) {
-        triggerFingerWag(
+      if (learnBoomCountRef.current < learnBoomThresholdRef.current) {
+        const refusal =
           learnBoomCountRef.current === 1
             ? 'Class is in session. No RPGs.'
-            : 'Again?! Put the launcher down.',
-          true,
-        );
+            : pick([
+                'Again?! Put the launcher down.',
+                'Stop poking BOOM. Watch the lesson.',
+                'Nope. Still teaching.',
+                'My patience has a timeout too.',
+              ]);
+        triggerFingerWag(refusal, true);
         return;
       }
       learnBoomCountRef.current = 0;
+      learnBoomThresholdRef.current = 0;
     }
 
     const allTargets = Array.from(
