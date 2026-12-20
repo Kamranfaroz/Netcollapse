@@ -62,7 +62,7 @@ const DOCK_H = 104;
 const DRAG_THRESHOLD_PX = 5;
 
 const OBSTACLE_SELECTOR =
-  '.incident-card, .inspector, .topbar, .side-panel, .telemetry-dock, .stage-reset-btn, .sprite-group, .preset-dd-menu';
+  '.incident-card, .inspector, .topbar, .side-panel, .telemetry-dock, .teach-dock, .replay-log-dock, .stage-reset-btn, .sprite-group, .preset-dd-menu';
 
 const VARIANTS: readonly AnimVariant[] = [
   'warp',

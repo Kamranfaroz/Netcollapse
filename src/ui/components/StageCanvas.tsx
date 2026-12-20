@@ -1167,7 +1167,7 @@ export function StageCanvas({
                 label="SERVICE RATE μ"
                 value={selectedConfig.serviceRate}
                 min={5}
-                max={250}
+                max={Math.max(250, Math.ceil(selectedConfig.serviceRate / 50) * 50)}
                 step={5}
                 displayValue={`${selectedConfig.serviceRate} /s`}
                 accent="ac"
@@ -1177,7 +1177,7 @@ export function StageCanvas({
                 label="QUEUE CAP"
                 value={selectedConfig.queueCap}
                 min={5}
-                max={150}
+                max={Math.max(150, Math.ceil(selectedConfig.queueCap / 50) * 50)}
                 step={5}
                 displayValue={`${selectedConfig.queueCap}`}
                 accent="ok"

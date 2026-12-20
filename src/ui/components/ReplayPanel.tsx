@@ -611,10 +611,8 @@ export function ReplayPanel({
               <button
                 type="button"
                 className="sys-btn"
-                onClick={() => {
-                  seekTo(0);
-                  setIsPlaying(true);
-                }}
+                title="Reset timeline to 0.0s"
+                onClick={() => seekTo(0)}
               >
                 ↺
               </button>
@@ -677,7 +675,10 @@ export function ReplayPanel({
           isPlaying={isPlaying}
         />
 
-        <div style={{ borderTop: '1px solid var(--line-2)', background: 'var(--bg-deep)', padding: 10, overflowY: 'auto', fontFamily: 'var(--mono)', fontSize: 10 }}>
+        <div
+          className="replay-log-dock"
+          style={{ borderTop: '1px solid var(--line-2)', background: 'var(--bg-deep)', padding: 10, overflowY: 'auto', fontFamily: 'var(--mono)', fontSize: 10 }}
+        >
           {sentEntries.length === 0 ? (
             <div style={{ color: 'var(--dim)' }}>Load a bundled example or drop a .har / .json file to replay requests through the website&apos;s inferred character graph.</div>
           ) : (

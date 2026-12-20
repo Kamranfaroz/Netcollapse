@@ -944,7 +944,7 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
     paymentCount > 0
       ? 'Payment'
       : externalHosts.length === 1
-        ? externalHosts[0]!.slice(0, 14)
+        ? externalHosts[0]!.slice(0, 18)
         : externalHosts.length > 1
           ? `3rd Party (${externalHosts.length})`
           : '3rd Party';

@@ -186,9 +186,8 @@ export function ChaosPanel({
             return (
               <div className="custom-stealer-strip">
                 <div className="custom-stealer-head">
-                  <span>STEALER TARGET</span>
+                  <span>STEALER</span>
                   <span className="tabular">
-                    DEF:{' '}
                     <em className={wafActive ? 'is-on' : ''}>WAF</em> ·{' '}
                     <em className={tlsActive ? 'is-on' : ''}>TLS</em> ·{' '}
                     <em className={hasRlOn ? 'is-on' : ''}>RL</em>
@@ -299,7 +298,7 @@ export function ChaosPanel({
               </svg>
               <span>Password Stealer</span>
             </span>
-            <span className="mag">+180 · ×3.5</span>
+            <span className="mag">+180r</span>
           </button>
         )}
 

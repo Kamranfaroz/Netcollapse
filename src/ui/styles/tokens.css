@@ -635,9 +635,11 @@ select:focus-visible {
 
 .teach-dock-nav {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .teach-spotlight {
@@ -739,7 +741,38 @@ select:focus-visible {
 }
 
 .sys-input {
-  width: 78px;
+  width: 104px;
+}
+
+@media (max-width: 1180px) {
+  .topbar {
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .topbar-group {
+    gap: 4px;
+  }
+
+  .brand-btn {
+    margin-right: 2px;
+    gap: 5px;
+    font-size: 11px;
+    letter-spacing: 0.09em;
+  }
+
+  .topbar .sys-btn {
+    padding: 0 6px;
+    font-size: 10px;
+  }
+
+  .sys-input {
+    width: 82px;
+  }
+
+  .topbar .conservation-pill {
+    padding: 0 5px;
+  }
 }
 
 /* Custom Animated Preset Dropdown */
@@ -1029,8 +1062,9 @@ select:focus-visible {
 .chaos-btn-left {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
+  white-space: nowrap;
 }
 
 .chaos-dot {
@@ -4346,9 +4380,11 @@ body.reduced-motion * {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+  white-space: nowrap;
   font-family: var(--mono);
-  font-size: 9px;
-  letter-spacing: 0.08em;
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
   color: var(--dim);
 }
 

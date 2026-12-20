@@ -329,6 +329,8 @@ export function TopBar({
           {mode !== 'learn' && (
             <>
               <input
+                id="nc-seed-input"
+                name="seed"
                 type="text"
                 className="sys-input tabular"
                 aria-label="PRNG Seed"
