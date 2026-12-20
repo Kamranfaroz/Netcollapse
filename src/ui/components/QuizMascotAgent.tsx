@@ -1460,12 +1460,11 @@ export function QuizMascotAgent({
     const cur = sceneRef.current;
     if (cur !== 'auditor-idle' && cur !== 'auditor-return') return;
     setGaze('squint');
-    // Don't interrupt a line that is still typing out or within its read window.
+    // Don't interrupt a line while it is still typing out.
     if (
       modeRef.current === 'learn' ||
       rpgBusyRef.current ||
-      speechIntervalRef.current !== null ||
-      hoverClearTimerRef.current !== null
+      speechIntervalRef.current !== null
     ) {
       return;
     }
