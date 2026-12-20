@@ -80,14 +80,14 @@ Each part has its own color palette, idle/hover/tap animations, and punchy proce
 - **Evil Botnet (DDoS drone):** crimson-horned evil twin of innocent `Source`, spawning separately during DDoS floods or `429` bursts — never blamed on innocent `Source`.
 - **Replay-Only Characters:** `CDN Edge` (static assets & `304`/cache hits) and `Redirect` (`3xx` chains), shown strictly when the trace actually contains them.
 
-### The Global Auditor Mascot (+ Intern Sidekick)
+### The Global Auditor Mascot
 A 3D-layered pixel supervisor who roams across every mode without getting in your way:
-- **Cursor-tracking 3D tilt** with 8 distinct entrance/exit animations (`warp`, `drop`, `peek`, `glitch`, `portal-spin`, `hatch-pop`, `zip-corner`, `phase-cloak`).
+- **Cursor-tracking 3D tilt** with 8 distinct entrance/exit styles (`warp`, `drop`, `peek`, and a few weirder ones).
 - **Portal hopping & auto-dodge:** teleports cleanly instead of sliding across nodes, and hops away from inspectors, quiz modals, docks, and replay logs. Fully draggable, with a soft grounded shadow.
 - **Controls on tap:** click him to reveal `❚❚ Pause / ▶ Play`, `BOOM`, and `↻` (reset corner). Pausing locks his position right where you put him.
-- **BOOM RPG launcher:** fires an oversized pixel rocket that shakes the stage and crashes a live node in Sandbox/Custom. In Incident/Replay he does a wagging "no" finger meme. In Guided Tour he refuses for a random `2–5` tries before giving in (`"Fine! You asked for it!"`) and returning to the lesson.
+- **BOOM RPG launcher:** fires an oversized pixel rocket that shakes the stage and crashes a live node in Sandbox/Custom. He's less cooperative in stricter modes — though in Guided Tour, pushing your luck might eventually pay off.
 - **Live situational reactions:** reacts to node warnings/crashes, Password Stealer attacks (noting missing/crashed Auth TLS vs. active TLS vs. WAF blocks), Evil Botnet floods, and WAF toggles — with pixel-voice blips (`BUB`/`FX`/`SFX` toggles in the top right).
-- **Intern meme skits:** periodically, a green Intern bot sneaks in trying to leak hints or complain about Friday deploys, only for the Auditor to loom up behind him, cover his mouth, and drag him off-screen. (And yes, you can hover/drag/tap the skit too.)
+- **Uninvited visitors:** keep watching while you play — the Auditor isn't always alone, and he's quick to silence anyone who talks out of turn. Everything that drops in can be hovered, tapped, or dragged.
 
 ### Console Polish
 - **Flat obsidian-graphite UI** with zero-radius hairline framing, themed scrollbars, animated mode & preset dropdowns, and custom inline colored SVG icons.
