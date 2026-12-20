@@ -106,6 +106,7 @@ export interface IncidentViewProps {
   reducedMotion: boolean;
   seed: string;
   onQuizChoiceChange?: (choiceKey: string) => void;
+  onQuizActiveChange?: (active: boolean) => void;
 }
 
 export function IncidentView({
@@ -113,6 +114,7 @@ export function IncidentView({
   reducedMotion,
   seed,
   onQuizChoiceChange,
+  onQuizActiveChange,
 }: IncidentViewProps) {
   const [scenarioIdx, setScenarioIdx] = useState(0);
   const scenario: ScenarioDefinition = SCENARIOS[scenarioIdx]!;
@@ -164,6 +166,16 @@ export function IncidentView({
 
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
+
+  useEffect(() => {
+    onQuizActiveChange?.(phase === 'decision');
+  }, [phase, onQuizActiveChange]);
+
+  useEffect(() => {
+    return () => {
+      onQuizActiveChange?.(false);
+    };
+  }, [onQuizActiveChange]);
   const speedRef = useRef(speed);
   speedRef.current = speed;
   const scenarioRef = useRef(scenario);

@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { NodeKind } from '../../sim';
 import {
   playJudgeHoverSfx,
   playJudgeTapSfx,
   playJudgeWarpSfx,
   playMemeLoomSfx,
   playPixelSpeechBlip,
+  playPortalJumpSfx,
+  playRpgBoomSfx,
+  playRpgLaunchSfx,
 } from '../sfx';
 import type { StressTier } from '../stress';
 import type { AppMode } from './TopBar';
@@ -21,6 +25,7 @@ type AnimVariant =
 
 type Gaze = 'quiz' | 'user' | 'squint' | 'wide' | 'meme-stare';
 type VoiceKind = 'auditor' | 'intern' | 'muffled';
+type PortalPhase = 'none' | 'leaving' | 'arriving';
 
 type ScenePhase =
   | 'auditor-enter'
@@ -42,9 +47,20 @@ interface Pos {
   y: number;
 }
 
+export interface HotNodeInfo {
+  id: string;
+  label: string;
+  kind: NodeKind;
+  tier: StressTier;
+  status: string;
+}
+
 const DOCK_W = 96;
 const DOCK_H = 104;
 const DRAG_THRESHOLD_PX = 5;
+
+const OBSTACLE_SELECTOR =
+  '.incident-card, .inspector, .topbar, .side-panel, .telemetry-dock, .stage-reset-btn, .sprite-group, .preset-dd-menu';
 
 const VARIANTS: readonly AnimVariant[] = [
   'warp',
@@ -109,7 +125,7 @@ const HOVER_LINES = [
   'Stop hovering me. Watch the graphs.',
   'My monocle detects hesitation.',
   'I am not a hint button.',
-  'Tap me to pause my visits.',
+  'Tap me for Pause or BOOM.',
   'Suspicious cursor movement.',
   'Drag me if I am in the way.',
   'Do I look like documentation?',
@@ -130,12 +146,24 @@ const JUDGE_LINES = [
   'Oh, sure, blame the traffic.',
 ] as const;
 
-const MELTDOWN_LINES = [
-  'Oh! Red lights! My favorite.',
-  'Have you tried turning off retries?',
-  'Everything is fine. Literally on fire.',
-  'Queue depth says goodbye.',
-  'I told you not to poke the DB.',
+const WARN_LINES = [
+  '{node} is sweating. Keep an eye on it.',
+  'Queue climbing at {node}. Cute.',
+  '{node} just entered warning zone.',
+] as const;
+
+const CRIT_LINES = [
+  '{node} is glowing red! Good luck!',
+  '{node} latency is screaming right now.',
+  'Oh! {node} is melting! My favorite.',
+  'Have you tried NOT overloading {node}?',
+] as const;
+
+const CRASH_LINES = [
+  'RIP {node}. Gone but not forgotten.',
+  '{node} just flatlined. Did you push prod?',
+  'Zero sympathy for {node}.',
+  'Crash confirmed on {node}. Nice work.',
 ] as const;
 
 const INTERN_LEAK_LINES = [
@@ -237,30 +265,22 @@ function makeRect(p: Pos): DOMRect {
   } as DOMRect;
 }
 
-function getObstacleRects(): DOMRect[] {
+function getObstacleRects(selector = OBSTACLE_SELECTOR): DOMRect[] {
   if (typeof document === 'undefined') return [];
-  return Array.from(
-    document.querySelectorAll<HTMLElement>(
-      '.incident-card, .inspector, .topbar, .side-panel, .telemetry-dock, .stage-reset-btn, .sprite-group',
-    ),
-  )
+  return Array.from(document.querySelectorAll<HTMLElement | SVGElement>(selector))
     .map((el) => el.getBoundingClientRect())
     .filter((r) => r.width > 0 && r.height > 0);
 }
 
-/**
- * If dropped on top of a modal, inspector, or topbar, slide smoothly to the
- * nearest clear margin spot so the mascot never obstructs active controls.
- */
+function isPosBlocked(pt: Pos, obstacles: readonly DOMRect[], pad = 10): boolean {
+  const rect = makeRect(pt);
+  return obstacles.some((ob) => rectsOverlap(rect, ob, pad));
+}
+
 function nudgeOutOfObstacles(pt: Pos): Pos {
   if (typeof document === 'undefined' || typeof window === 'undefined') return pt;
-  const obstacles = Array.from(
-    document.querySelectorAll<HTMLElement>('.incident-card, .inspector, .topbar'),
-  ).map((el) => el.getBoundingClientRect());
-
-  if (!obstacles.some((ob) => rectsOverlap(makeRect(pt), ob))) {
-    return pt;
-  }
+  const obstacles = getObstacleRects('.incident-card, .inspector, .topbar, .side-panel, .telemetry-dock');
+  if (!isPosBlocked(pt, obstacles, 8)) return pt;
 
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -276,7 +296,7 @@ function nudgeOutOfObstacles(pt: Pos): Pos {
   let best = defaultPos();
   let bestDist = Infinity;
   for (const cand of candidates) {
-    if (obstacles.some((ob) => rectsOverlap(makeRect(cand), ob))) continue;
+    if (isPosBlocked(cand, obstacles, 8)) continue;
     const d = Math.hypot(cand.x - pt.x, cand.y - pt.y);
     if (d < bestDist) {
       bestDist = d;
@@ -286,10 +306,28 @@ function nudgeOutOfObstacles(pt: Pos): Pos {
   return best;
 }
 
-/**
- * Picks a random open roaming spot across the viewport that avoids modals,
- * panels, dock, toolbar, and pipeline mascot nodes.
- */
+function pickQuizSpot(): Pos | null {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return null;
+  const card = document.querySelector<HTMLElement>('.incident-card.is-alert');
+  if (!card) return null;
+  const rect = card.getBoundingClientRect();
+  if (rect.width === 0) return null;
+
+  const obstacles = getObstacleRects('.incident-card, .topbar');
+  const candidates: Pos[] = [
+    { x: rect.right + 16, y: rect.bottom - DOCK_H },
+    { x: rect.right + 16, y: rect.top + 8 },
+    { x: rect.left - DOCK_W - 16, y: rect.bottom - DOCK_H },
+    { x: rect.left - DOCK_W - 16, y: rect.top + 8 },
+    { x: window.innerWidth - DOCK_W - 18, y: window.innerHeight - DOCK_H - 18 },
+  ].map(clampToViewport);
+
+  for (const cand of candidates) {
+    if (!isPosBlocked(cand, obstacles, 8)) return cand;
+  }
+  return candidates[0] ?? null;
+}
+
 function pickOpenRoamingSpot(current: Pos, rng: () => number, preferNearby = false): Pos {
   if (typeof window === 'undefined') return current;
   const vw = window.innerWidth;
@@ -305,7 +343,6 @@ function pickOpenRoamingSpot(current: Pos, rng: () => number, preferNearby = fal
     { x: vw - DOCK_W - 18, y: vh / 2 - DOCK_H / 2 },
   ];
 
-  // Sample interior open grid spots across the stage so it floats freely around items.
   const cols = 5;
   const rows = 4;
   for (let r = 0; r < rows; r += 1) {
@@ -319,14 +356,16 @@ function pickOpenRoamingSpot(current: Pos, rng: () => number, preferNearby = fal
 
   const clearSpots = raw
     .map(clampToViewport)
-    .filter((cand) => !obstacles.some((ob) => rectsOverlap(makeRect(cand), ob, 12)));
+    .filter((cand) => !isPosBlocked(cand, obstacles, 12));
 
-  if (clearSpots.length === 0) return current;
+  if (clearSpots.length === 0) {
+    return nudgeOutOfObstacles(current);
+  }
 
   if (preferNearby) {
     const nearby = clearSpots.filter((p) => {
       const d = Math.hypot(p.x - current.x, p.y - current.y);
-      return d >= 70 && d <= 300;
+      return d >= 90 && d <= 360;
     });
     if (nearby.length > 0) {
       return nearby[Math.floor(rng() * nearby.length)] ?? nearby[0]!;
@@ -342,10 +381,12 @@ function AuditorSprite({
   gaze,
   showScan,
   showCable,
+  showRpg,
 }: {
   gaze: Gaze;
   showScan?: boolean;
   showCable?: boolean;
+  showRpg?: boolean;
 }) {
   const isMeme = gaze === 'meme-stare';
   const eyeOffsetX = gaze === 'quiz' ? -1 : 0;
@@ -376,13 +417,11 @@ function AuditorSprite({
         height={78}
         shapeRendering="crispEdges"
       >
-        {/* Pointed hood ears */}
         <rect x={3} y={1} width={3} height={3} fill="#090b0f" />
         <rect x={4} y={2} width={2} height={2} fill="#464b68" />
         <rect x={18} y={1} width={3} height={3} fill="#090b0f" />
         <rect x={18} y={2} width={2} height={2} fill="#464b68" />
 
-        {/* Silhouette outline */}
         <rect x={4} y={4} width={16} height={15} fill="#090b0f" />
         <rect x={2} y={7} width={20} height={11} fill="#090b0f" />
         <rect x={5} y={18} width={14} height={5} fill="#090b0f" />
@@ -390,7 +429,6 @@ function AuditorSprite({
         <rect x={10} y={22} width={4} height={3} fill="#090b0f" />
         <rect x={17} y={21} width={4} height={3} fill="#090b0f" />
 
-        {/* Cloak body with top specular ridge */}
         <rect x={5} y={5} width={14} height={12} fill="#2d3247" />
         <rect x={3} y={8} width={18} height={9} fill="#2d3247" />
         <rect x={5} y={5} width={14} height={2} fill="#4d5478" />
@@ -401,12 +439,10 @@ function AuditorSprite({
         <rect x={10} y={20} width={4} height={4} fill="#202436" />
         <rect x={17} y={20} width={3} height={3} fill="#202436" />
 
-        {/* Visor shadow */}
         <rect x={5} y={8} width={14} height={7} fill="#0e1019" />
         <rect x={6} y={16} width={12} height={1} fill="#6b5fa8" />
         <rect x={11} y={17} width={2} height={2} fill="#d49a3a" />
 
-        {/* Snipped spark prop for cable-snatch skit */}
         {showCable && (
           <g>
             <rect x={0} y={14} width={4} height={2} fill="#8fa6ec" />
@@ -416,7 +452,7 @@ function AuditorSprite({
         )}
       </svg>
 
-      {/* Foreground depth plane: eyes, monocle, scan beam */}
+      {/* Foreground depth plane: eyes, monocle, scan beam, RPG launcher */}
       <svg
         className="quiz-sprite quiz-layer-front"
         viewBox="0 0 24 26"
@@ -471,6 +507,17 @@ function AuditorSprite({
             fill="#e8b85f"
           />
         )}
+
+        {showRpg && (
+          <g>
+            {/* Pixel RPG launcher resting across shoulder */}
+            <rect x={0} y={13} width={14} height={4} fill="#090b0f" />
+            <rect x={1} y={14} width={12} height={2} fill="#4b5a42" />
+            <rect x={0} y={12} width={2} height={6} fill="#2c3242" />
+            <rect x={12} y={13} width={3} height={4} fill="#7d4a3a" />
+            <rect x={0} y={14} width={2} height={2} fill="#f59e0b" />
+          </g>
+        )}
       </svg>
     </div>
   );
@@ -479,7 +526,6 @@ function AuditorSprite({
 function InternSprite({ panicked, covered }: { panicked: boolean; covered: boolean }) {
   return (
     <div className="quiz-3d-layers" aria-hidden="true">
-      {/* Back depth shadow */}
       <svg
         className="quiz-sprite quiz-layer-back"
         viewBox="0 0 22 22"
@@ -491,7 +537,6 @@ function InternSprite({ panicked, covered }: { panicked: boolean; covered: boole
         <rect x={2} y={8} width={18} height={7} fill="#1b4d42" />
       </svg>
 
-      {/* Main body */}
       <svg
         className="quiz-sprite quiz-layer-mid"
         viewBox="0 0 22 22"
@@ -513,7 +558,6 @@ function InternSprite({ panicked, covered }: { panicked: boolean; covered: boole
         <rect x={5} y={7} width={12} height={7} fill="#0d131a" />
       </svg>
 
-      {/* Front eyes & muffled hand */}
       <svg
         className="quiz-sprite quiz-layer-front"
         viewBox="0 0 22 22"
@@ -554,14 +598,24 @@ function InternSprite({ panicked, covered }: { panicked: boolean; covered: boole
 export interface QuizMascotAgentProps {
   mode: AppMode;
   systemTier: StressTier;
+  hotNode?: HotNodeInfo | null;
+  selectedNodeId?: string | null;
+  quizActive?: boolean;
   quizChoiceKey?: string;
+  canBoom?: boolean;
+  onBoomNode?: (nodeId: string) => void;
   reducedMotion: boolean;
 }
 
 export function QuizMascotAgent({
   mode,
   systemTier,
+  hotNode = null,
+  selectedNodeId = null,
+  quizActive = false,
   quizChoiceKey,
+  canBoom = false,
+  onBoomNode,
   reducedMotion,
 }: QuizMascotAgentProps) {
   const [scene, setScene] = useState<ScenePhase>('auditor-enter');
@@ -576,8 +630,13 @@ export function QuizMascotAgent({
   const [pos, setPos] = useState<Pos>(() => defaultPos());
   const [hasMoved, setHasMoved] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [isRoaming, setIsRoaming] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  const [portalPhase, setPortalPhase] = useState<PortalPhase>('none');
+  const [firingRpg, setFiringRpg] = useState(false);
+  const [rocketState, setRocketState] = useState<{ x: number; y: number; angle: number } | null>(
+    null,
+  );
+  const [boomFx, setBoomFx] = useState<{ x: number; y: number; id: number } | null>(null);
 
   const rngRef = useRef(makeLcg(0x7c9b31));
   const variantIdxRef = useRef(0);
@@ -585,7 +644,12 @@ export function QuizMascotAgent({
   const cycleCountRef = useRef(0);
   const mountChoiceRef = useRef(true);
   const pauseMountedRef = useRef(false);
-  const lastTierRef = useRef<StressTier>(systemTier);
+  const lastAlertKeyRef = useRef<string>('');
+  const lastAlertAtRef = useRef<number>(0);
+  const boomSeqRef = useRef(0);
+  const rpgBusyRef = useRef(false);
+  const portalBusyRef = useRef(false);
+
   const modeRef = useRef<AppMode>(mode);
   modeRef.current = mode;
   const pausedRef = useRef(paused);
@@ -598,6 +662,8 @@ export function QuizMascotAgent({
   posRef.current = pos;
   const reducedRef = useRef(reducedMotion);
   reducedRef.current = reducedMotion;
+  const onBoomNodeRef = useRef(onBoomNode);
+  onBoomNodeRef.current = onBoomNode;
 
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const rigRef = useRef<HTMLDivElement | null>(null);
@@ -605,6 +671,9 @@ export function QuizMascotAgent({
   const timersRef = useRef<number[]>([]);
   const speechIntervalRef = useRef<number | null>(null);
   const hoverClearTimerRef = useRef<number | null>(null);
+  const portalTimersRef = useRef<number[]>([]);
+  const rpgRafRef = useRef<number | null>(null);
+  const boomTimerRef = useRef<number | null>(null);
   const suppressTapRef = useRef(false);
   const dragRef = useRef<{
     startX: number;
@@ -627,6 +696,12 @@ export function QuizMascotAgent({
   const clearScheduled = useCallback(() => {
     for (const id of timersRef.current) window.clearTimeout(id);
     timersRef.current = [];
+  }, []);
+
+  const clearPortalTimers = useCallback(() => {
+    for (const id of portalTimersRef.current) window.clearTimeout(id);
+    portalTimersRef.current = [];
+    portalBusyRef.current = false;
   }, []);
 
   const pick = useCallback(<T,>(list: readonly T[]): T => {
@@ -676,6 +751,36 @@ export function QuizMascotAgent({
     }
   }, []);
 
+  // Portal teleport instead of sliding across components
+  const portalHopTo = useCallback(
+    (dest: Pos, playSound = true) => {
+      const clamped = clampToViewport(dest);
+      if (Math.hypot(clamped.x - posRef.current.x, clamped.y - posRef.current.y) < 18) {
+        return;
+      }
+      if (reducedRef.current) {
+        setPos(clamped);
+        return;
+      }
+      clearPortalTimers();
+      portalBusyRef.current = true;
+      if (playSound) playPortalJumpSfx();
+      setPortalPhase('leaving');
+
+      const t1 = window.setTimeout(() => {
+        setPos(clamped);
+        setPortalPhase('arriving');
+        const t2 = window.setTimeout(() => {
+          setPortalPhase('none');
+          portalBusyRef.current = false;
+        }, 260);
+        portalTimersRef.current.push(t2);
+      }, 220);
+      portalTimersRef.current.push(t1);
+    },
+    [clearPortalTimers],
+  );
+
   const runSkit = useCallback(
     (onDone: () => void) => {
       const skit = SKITS[skitIdxRef.current % SKITS.length]!;
@@ -697,7 +802,6 @@ export function QuizMascotAgent({
         return;
       }
 
-      // Intern sneaks in → Auditor looms → mouth covered (or cable snipped) → drag off → solo return
       const internLine =
         skit === 'coffee-panic'
           ? pick(INTERN_COFFEE_LINES)
@@ -749,8 +853,10 @@ export function QuizMascotAgent({
   const scheduleCycleExit = useCallback(() => {
     const dwellMs = 11000 + Math.floor(rngRef.current() * 2800);
     scheduleTimer(() => {
-      if (pausedRef.current) return;
-      // Explicit readable farewell phase BEFORE exiting!
+      if (pausedRef.current || rpgBusyRef.current) {
+        if (!pausedRef.current) scheduleCycleExit();
+        return;
+      }
       const byeText = pick(EXIT_LINES);
       setScene('auditor-farewell');
       setGaze('squint');
@@ -758,9 +864,10 @@ export function QuizMascotAgent({
       const readMs = Math.max(2400, byeText.length * 26 + 1400);
 
       scheduleTimer(() => {
-        if (pausedRef.current) {
+        if (pausedRef.current || rpgBusyRef.current) {
           setScene('auditor-idle');
           setGaze('user');
+          if (!pausedRef.current) scheduleCycleExit();
           return;
         }
         setScene('auditor-exit');
@@ -778,10 +885,9 @@ export function QuizMascotAgent({
               setGaze('user');
               return;
             }
-            // Pick a fresh non-blocking open spot on every re-entry
-            if (!pausedRef.current && !hasMovedRef.current) {
-              setIsRoaming(false);
-              setPos(pickOpenRoamingSpot(posRef.current, rngRef.current));
+            if (!hasMovedRef.current) {
+              const spot = pickQuizSpot() ?? pickOpenRoamingSpot(posRef.current, rngRef.current);
+              setPos(spot);
             }
             cycleCountRef.current += 1;
             if (cycleCountRef.current % 2 === 1) {
@@ -795,7 +901,6 @@ export function QuizMascotAgent({
     }, dwellMs);
   }, [pick, runSkit, say, scheduleTimer]);
 
-  // Main autonomous choreography loop — honours `paused` cleanly with zero dead-end states.
   const startAuditorCycle = useCallback(
     (returnFromSkit = false) => {
       clearScheduled();
@@ -823,7 +928,6 @@ export function QuizMascotAgent({
   );
   startAuditorCycleRef.current = startAuditorCycle;
 
-  // Start initial cycle on mount (pick a clean open spot after layout paints)
   useEffect(() => {
     const initSpot = window.setTimeout(() => {
       if (!pausedRef.current && !hasMovedRef.current) {
@@ -834,12 +938,15 @@ export function QuizMascotAgent({
     return () => {
       window.clearTimeout(initSpot);
       clearScheduled();
+      clearPortalTimers();
       if (speechIntervalRef.current !== null) window.clearInterval(speechIntervalRef.current);
       if (hoverClearTimerRef.current !== null) window.clearTimeout(hoverClearTimerRef.current);
+      if (rpgRafRef.current !== null) window.cancelAnimationFrame(rpgRafRef.current);
+      if (boomTimerRef.current !== null) window.clearTimeout(boomTimerRef.current);
     };
-  }, [startAuditorCycle, clearScheduled]);
+  }, [startAuditorCycle, clearScheduled, clearPortalTimers]);
 
-  // React to pause toggle cleanly (skipping initial mount so it never interrupts entry)
+  // Clean pause / resume toggle
   useEffect(() => {
     if (!pauseMountedRef.current) {
       pauseMountedRef.current = true;
@@ -847,7 +954,6 @@ export function QuizMascotAgent({
     }
     clearScheduled();
     if (paused) {
-      setIsRoaming(false);
       setScene('auditor-idle');
       setGaze('user');
     } else {
@@ -857,23 +963,43 @@ export function QuizMascotAgent({
     }
   }, [paused, clearScheduled, scheduleCycleExit]);
 
-  // Subtle nearby autonomous drifting while idle & unpaused
+  // Periodic portal jump to a fresh open spot while idle & unpaused
   useEffect(() => {
-    if (paused || isDragging || controlsOpen || isHovered || reducedMotion) return;
+    if (paused || isDragging || controlsOpen || isHovered || quizActive || firingRpg) return;
     const id = window.setInterval(() => {
-      if (sceneRef.current !== 'auditor-idle') return;
+      if (sceneRef.current !== 'auditor-idle' || portalBusyRef.current || rpgBusyRef.current) return;
       const next = pickOpenRoamingSpot(posRef.current, rngRef.current, true);
-      if (Math.hypot(next.x - posRef.current.x, next.y - posRef.current.y) > 40) {
-        setIsRoaming(true);
-        setPos(next);
-      }
+      portalHopTo(next);
     }, 13000);
     return () => window.clearInterval(id);
-  }, [paused, isDragging, controlsOpen, isHovered, reducedMotion]);
+  }, [paused, isDragging, controlsOpen, isHovered, quizActive, firingRpg, portalHopTo]);
 
-  // React to live mode switches
+  // Auto-dodge on mode switch, inspector open, or quiz modal appearance
   useEffect(() => {
-    if (sceneRef.current === 'auditor-idle') {
+    const t = window.setTimeout(() => {
+      if (isDragging || rpgBusyRef.current) return;
+
+      if (quizActive) {
+        const quizSpot = pickQuizSpot();
+        if (quizSpot) {
+          setGaze('quiz');
+          portalHopTo(quizSpot);
+        }
+        return;
+      }
+
+      const obstacles = getObstacleRects();
+      if (isPosBlocked(posRef.current, obstacles, 8)) {
+        const safe = pickOpenRoamingSpot(posRef.current, rngRef.current);
+        portalHopTo(safe);
+      }
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [mode, selectedNodeId, quizActive, isDragging, portalHopTo]);
+
+  // React to mode switches with a line
+  useEffect(() => {
+    if (sceneRef.current === 'auditor-idle' && !rpgBusyRef.current) {
       say(pick(INTRO_LINES[mode]), 'auditor', 3000);
     }
   }, [mode, pick, say]);
@@ -895,17 +1021,45 @@ export function QuizMascotAgent({
     return () => window.clearTimeout(t);
   }, [quizChoiceKey, pick, say]);
 
-  // React when simulation enters critical/broken meltdown
+  // React to live node stress, critical alerts, and crashes
+  const hotNodeId = hotNode?.id ?? '';
+  const hotNodeLabel = hotNode?.label ?? '';
+  const hotNodeTier = hotNode?.tier ?? 'nominal';
+  const hotNodeStatus = hotNode?.status ?? 'ok';
+
   useEffect(() => {
-    const prev = lastTierRef.current;
-    lastTierRef.current = systemTier;
-    if (prev !== systemTier && (systemTier === 'critical' || systemTier === 'broken')) {
-      if (sceneRef.current === 'auditor-idle') {
-        setGaze('wide');
-        say(pick(MELTDOWN_LINES), 'auditor', 3200);
-      }
+    if (!hotNodeId || rpgBusyRef.current) {
+      if (systemTier === 'nominal') lastAlertKeyRef.current = '';
+      return;
     }
-  }, [systemTier, pick, say]);
+    const alertKey =
+      hotNodeStatus === 'crashed'
+        ? `${hotNodeId}:crashed`
+        : hotNodeTier === 'critical'
+          ? `${hotNodeId}:critical`
+          : hotNodeTier === 'elevated'
+            ? `${hotNodeId}:elevated`
+            : '';
+
+    if (!alertKey || alertKey === lastAlertKeyRef.current) return;
+    const now = performance.now();
+    if (now - lastAlertAtRef.current < 4500 && hotNodeStatus !== 'crashed') return;
+    if (sceneRef.current !== 'auditor-idle' && sceneRef.current !== 'auditor-return') return;
+
+    lastAlertKeyRef.current = alertKey;
+    lastAlertAtRef.current = now;
+
+    if (hotNodeStatus === 'crashed') {
+      setGaze('wide');
+      say(pick(CRASH_LINES).replace('{node}', hotNodeLabel), 'auditor', 3600);
+    } else if (hotNodeTier === 'critical') {
+      setGaze('wide');
+      say(pick(CRIT_LINES).replace('{node}', hotNodeLabel), 'auditor', 3400);
+    } else {
+      setGaze('quiz');
+      say(pick(WARN_LINES).replace('{node}', hotNodeLabel), 'auditor', 3000);
+    }
+  }, [hotNodeId, hotNodeLabel, hotNodeTier, hotNodeStatus, systemTier, pick, say]);
 
   // Subtle 3D perspective tilt tracking cursor (direct DOM write — ZERO 60Hz React state)
   useEffect(() => {
@@ -916,24 +1070,24 @@ export function QuizMascotAgent({
       const cy = rect.top + rect.height / 2;
       const dx = Math.max(-1, Math.min(1, (e.clientX - cx) / 280));
       const dy = Math.max(-1, Math.min(1, (e.clientY - cy) / 280));
-      const rotY = (dx * 13).toFixed(2);
-      const rotX = (-dy * 11).toFixed(2);
-      rigRef.current.style.transform = `perspective(420px) rotateX(${rotX}deg) rotateY(${rotY}deg)`;
+      rigRef.current.style.transform = `perspective(420px) rotateX(${(-dy * 11).toFixed(2)}deg) rotateY(${(dx * 13).toFixed(2)}deg)`;
     };
     window.addEventListener('pointermove', onMove, { passive: true });
     return () => window.removeEventListener('pointermove', onMove);
   }, []);
 
-  // Keep default corner synced on window resize (never relocate if paused or moved)
+  // Keep inside viewport on resize
   useEffect(() => {
     const onResize = () => {
-      setPos((prev) => (hasMovedRef.current || pausedRef.current ? clampToViewport(prev) : defaultPos()));
+      setPos((prev) =>
+        hasMovedRef.current || pausedRef.current ? clampToViewport(prev) : defaultPos(),
+      );
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Close pause/play pill when clicking outside
+  // Close pause/BOOM pill when clicking outside
   useEffect(() => {
     if (!controlsOpen) return;
     const onDown = (e: PointerEvent) => {
@@ -945,7 +1099,7 @@ export function QuizMascotAgent({
     return () => window.removeEventListener('pointerdown', onDown);
   }, [controlsOpen]);
 
-  // Drag-to-move with obstacle auto-nudge so mascot never blocks anything
+  // Manual drag-to-move
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const d = dragRef.current;
@@ -957,7 +1111,6 @@ export function QuizMascotAgent({
         d.moved = true;
         suppressTapRef.current = true;
         setIsDragging(true);
-        setIsRoaming(false);
         setControlsOpen(false);
       }
       const next = clampToViewport({ x: d.originX + dx, y: d.originY + dy });
@@ -973,7 +1126,9 @@ export function QuizMascotAgent({
       if (!d.moved) return;
       setIsDragging(false);
       const safePos = nudgeOutOfObstacles(d.lastPos);
-      setPos(safePos);
+      if (Math.hypot(safePos.x - d.lastPos.x, safePos.y - d.lastPos.y) > 12) {
+        portalHopTo(safePos);
+      }
       window.setTimeout(() => {
         suppressTapRef.current = false;
       }, 0);
@@ -987,7 +1142,7 @@ export function QuizMascotAgent({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     };
-  }, []);
+  }, [portalHopTo]);
 
   const handleActorPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
@@ -1019,7 +1174,6 @@ export function QuizMascotAgent({
     }
   };
 
-  // Tap toggles Pause/Play control pill (does NOT speak text on tap)
   const handleTap = () => {
     if (suppressTapRef.current) return;
     playJudgeTapSfx();
@@ -1036,6 +1190,112 @@ export function QuizMascotAgent({
     }
   };
 
+  // BOOM: launch a pixel RPG rocket at a live component and crash it for 10s!
+  const handleBoom = () => {
+    if (rpgBusyRef.current) return;
+    const allTargets = Array.from(
+      document.querySelectorAll<SVGGElement>('.stage-svg [data-node-id]'),
+    );
+    const healthy = allTargets.filter((el) => el.getAttribute('data-status') === 'ok');
+    const pool = healthy.length > 0 ? healthy : allTargets;
+    if (pool.length === 0) {
+      say('No targets in range.', 'auditor', 2000);
+      return;
+    }
+
+    const targetEl = pick(pool);
+    const targetId = targetEl.getAttribute('data-node-id');
+    if (!targetId) return;
+    const targetLabel = (targetEl.getAttribute('aria-label') ?? targetId).split(' (')[0] ?? targetId;
+    const tRect = targetEl.getBoundingClientRect();
+    const tx = tRect.left + tRect.width / 2;
+    const ty = tRect.top + tRect.height / 2;
+    const sx = posRef.current.x + DOCK_W / 2;
+    const sy = posRef.current.y + 42;
+
+    rpgBusyRef.current = true;
+    setControlsOpen(false);
+    setFiringRpg(true);
+    setGaze('squint');
+    playRpgLaunchSfx();
+    say(`Target locked: ${targetLabel}!`, 'auditor', 2400);
+
+    if (!reducedRef.current && auditorBtnRef.current) {
+      auditorBtnRef.current.animate(
+        [
+          { transform: 'translateX(0) rotate(0deg)' },
+          { transform: 'translateX(6px) rotate(6deg)' },
+          { transform: 'translateX(0) rotate(0deg)' },
+        ],
+        { duration: 260, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+      );
+    }
+
+    const detonate = () => {
+      setRocketState(null);
+      setFiringRpg(false);
+      onBoomNodeRef.current?.(targetId);
+      playRpgBoomSfx();
+      boomSeqRef.current += 1;
+      setBoomFx({ x: tx, y: ty, id: boomSeqRef.current });
+
+      if (!reducedRef.current) {
+        const stage = document.querySelector<HTMLElement>('.stage-container');
+        stage?.animate(
+          [
+            { transform: 'translate(0, 0)' },
+            { transform: 'translate(-4px, 3px)' },
+            { transform: 'translate(4px, -2px)' },
+            { transform: 'translate(-3px, -2px)' },
+            { transform: 'translate(2px, 1px)' },
+            { transform: 'translate(0, 0)' },
+          ],
+          { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+        );
+      }
+
+      if (boomTimerRef.current !== null) window.clearTimeout(boomTimerRef.current);
+      boomTimerRef.current = window.setTimeout(() => {
+        setBoomFx(null);
+        rpgBusyRef.current = false;
+        setGaze('user');
+      }, 420);
+    };
+
+    if (reducedRef.current) {
+      detonate();
+      return;
+    }
+
+    const durationMs = 400;
+    const startTs = performance.now();
+    const arcLift = Math.min(80, Math.max(24, Math.hypot(tx - sx, ty - sy) * 0.16));
+
+    const step = (ts: number) => {
+      const t = Math.min(1, Math.max(0, (ts - startTs) / durationMs));
+      const e = t * t;
+      const x = sx + (tx - sx) * e;
+      const y = sy + (ty - sy) * e - Math.sin(t * Math.PI) * arcLift;
+
+      // Tangent angle so the rocket always noses along its flight arc
+      const tNext = Math.min(1, t + 0.02);
+      const eNext = tNext * tNext;
+      const nx = sx + (tx - sx) * eNext;
+      const ny = sy + (ty - sy) * eNext - Math.sin(tNext * Math.PI) * arcLift;
+      const angle = (Math.atan2(ny - y, nx - x) * 180) / Math.PI;
+
+      setRocketState({ x, y, angle });
+
+      if (t < 1) {
+        rpgRafRef.current = window.requestAnimationFrame(step);
+      } else {
+        rpgRafRef.current = null;
+        detonate();
+      }
+    };
+    rpgRafRef.current = window.requestAnimationFrame(step);
+  };
+
   const showAuditorSolo =
     scene === 'auditor-enter' ||
     scene === 'auditor-idle' ||
@@ -1050,19 +1310,60 @@ export function QuizMascotAgent({
     scene === 'mouth-cover' ||
     scene === 'drag-away';
 
-  const showSpeech = speechFull.length > 0 && scene !== 'away' && scene !== 'drag-away';
+  const showSpeech =
+    speechFull.length > 0 && scene !== 'away' && scene !== 'drag-away' && portalPhase !== 'leaving';
   const whoLabel =
     speechVoice === 'intern' || speechVoice === 'muffled' ? 'INTERN' : 'AUDITOR';
 
-  // Smart speech bubble orientation so it stays inside the viewport
   const onLeftSide = typeof window !== 'undefined' && pos.x < window.innerWidth * 0.35;
   const nearTop = pos.y < 140;
 
   return (
     <div className="quiz-agent-dock" aria-live="polite">
+      {/* Live flying pixel RPG rocket */}
+      {rocketState && (
+        <div
+          className="quiz-rpg-rocket"
+          style={{
+            transform: `translate3d(${rocketState.x.toFixed(1)}px, ${rocketState.y.toFixed(1)}px, 0) rotate(${rocketState.angle.toFixed(1)}deg)`,
+          }}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 18 8" width={24} height={11} shapeRendering="crispEdges">
+            <rect x={0} y={2} width={3} height={4} fill="#f59e0b" />
+            <rect x={1} y={3} width={2} height={2} fill="#fff4b8" />
+            <rect x={3} y={2} width={10} height={4} fill="#3f465e" />
+            <rect x={4} y={3} width={8} height={2} fill="#8b95b5" />
+            <rect x={13} y={1} width={3} height={6} fill="#e04f5f" />
+            <rect x={16} y={3} width={2} height={2} fill="#ff8ca0" />
+          </svg>
+        </div>
+      )}
+
+      {/* Pixel explosion burst on impact */}
+      {boomFx && (
+        <div
+          key={boomFx.id}
+          className="quiz-boom-fx"
+          style={{
+            transform: `translate3d(${boomFx.x.toFixed(1)}px, ${boomFx.y.toFixed(1)}px, 0)`,
+          }}
+          aria-hidden="true"
+        >
+          <span className="boom-ring" />
+          <span className="boom-core" />
+          <span className="boom-spark s1" />
+          <span className="boom-spark s2" />
+          <span className="boom-spark s3" />
+          <span className="boom-spark s4" />
+          <span className="boom-spark s5" />
+          <span className="boom-spark s6" />
+        </div>
+      )}
+
       <div
         ref={anchorRef}
-        className={`quiz-agent-anchor ${isDragging ? 'is-dragging' : isRoaming ? 'is-roaming' : ''}`}
+        className={`quiz-agent-anchor ${isDragging ? 'is-dragging' : ''}`}
         style={{ transform: `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0)` }}
       >
         {showSpeech && (
@@ -1088,6 +1389,17 @@ export function QuizMascotAgent({
             >
               {paused ? '▶ Play' : '❚❚ Pause'}
             </button>
+            {canBoom && (
+              <button
+                type="button"
+                className="sys-btn danger"
+                style={{ height: 24, padding: '0 8px', fontSize: 10, fontWeight: 700 }}
+                title="Fire RPG at a live component and crash it"
+                onClick={handleBoom}
+              >
+                BOOM
+              </button>
+            )}
             {hasMoved && (
               <button
                 type="button"
@@ -1095,8 +1407,8 @@ export function QuizMascotAgent({
                 style={{ height: 24, padding: '0 7px', fontSize: 10 }}
                 title="Reset mascot to corner"
                 onClick={() => {
-                  setPos(defaultPos());
                   setHasMoved(false);
+                  portalHopTo(defaultPos());
                 }}
               >
                 ↻
@@ -1105,23 +1417,28 @@ export function QuizMascotAgent({
           </div>
         )}
 
-        <div className={`quiz-ground-shadow ${scene === 'away' ? 'is-hidden' : ''}`} />
+        {portalPhase !== 'none' && (
+          <div className={`quiz-portal-ring phase-${portalPhase}`} aria-hidden="true" />
+        )}
+
+        <div className={`quiz-ground-shadow ${scene === 'away' || portalPhase === 'leaving' ? 'is-hidden' : ''}`} />
         <div ref={rigRef} className="quiz-3d-rig">
           <div className="quiz-stage">
             {showAuditorSolo && (
               <button
                 ref={auditorBtnRef}
                 type="button"
-                className={`quiz-actor quiz-auditor variant-${variant} state-${scene} ${paused ? 'is-paused' : ''}`}
+                className={`quiz-actor quiz-auditor variant-${variant} state-${scene} ${paused ? 'is-paused' : ''} ${portalPhase !== 'none' ? `portal-${portalPhase}` : ''}`}
                 onPointerDown={handleActorPointerDown}
                 onPointerEnter={handleHover}
                 onPointerLeave={handleLeave}
                 onClick={handleTap}
-                aria-label="Auditor mascot — hover for remarks, tap for pause controls, drag to move"
+                aria-label="Auditor mascot — hover for remarks, tap for controls, drag to move"
               >
                 <AuditorSprite
                   gaze={gaze}
                   showScan={scene === 'auditor-scan'}
+                  showRpg={firingRpg}
                 />
               </button>
             )}

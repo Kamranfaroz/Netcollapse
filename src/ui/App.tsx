@@ -23,7 +23,7 @@ import {
   setSfxEnabled,
   unlockSfx,
 } from './sfx';
-import { computeSystemTier, type StressTier } from './stress';
+import { computeNodeVisualState, computeSystemTier, type StressTier } from './stress';
 import { ChaosPanel } from './components/ChaosPanel';
 import { CustomCursor } from './components/CustomCursor';
 import { DefencePanel } from './components/DefencePanel';
@@ -84,6 +84,7 @@ export function App() {
   const [sfxOn, setSfxOn] = useState<boolean>(true);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [quizChoiceKey, setQuizChoiceKey] = useState<string>('');
+  const [quizActive, setQuizActive] = useState<boolean>(false);
 
   const engineRef = useRef<SimulationEngine>(new SimulationEngine(buildPreset('ecommerce-checkout', 'winter-2026')));
   const pendingPacketsRef = useRef<VisualPacketEvent[]>([]);
@@ -367,6 +368,25 @@ export function App() {
   const activeStagePresetId = mode === 'custom' ? 'custom-architect' : preset;
   const systemTier = computeSystemTier(snapshot.latest.nodes, baselineP95Ms);
 
+  // Pick the highest-priority stressed/crashed node for live mascot reactions.
+  let hotNode: {
+    id: string;
+    label: string;
+    kind: NodeKind;
+    tier: StressTier;
+    status: string;
+  } | null = null;
+  let hotRank = 0;
+  for (const n of snapshot.latest.nodes) {
+    const v = computeNodeVisualState(n, baselineP95Ms);
+    const rank =
+      n.status === 'crashed' ? 3 : v.tier === 'critical' ? 2 : v.tier === 'elevated' ? 1 : 0;
+    if (rank > hotRank) {
+      hotRank = rank;
+      hotNode = { id: n.id, label: n.label, kind: n.kind, tier: v.tier, status: n.status };
+    }
+  }
+
   return (
     <div
       className="app-shell"
@@ -516,6 +536,7 @@ export function App() {
             reducedMotion={reducedMotion}
             seed={seed}
             onQuizChoiceChange={setQuizChoiceKey}
+            onQuizActiveChange={setQuizActive}
           />
         ) : (
           <ReplayPanel showBubbles={showBubbles} reducedMotion={reducedMotion} />
@@ -529,7 +550,19 @@ export function App() {
       <QuizMascotAgent
         mode={mode}
         systemTier={systemTier}
+        hotNode={hotNode}
+        selectedNodeId={selectedNodeId}
+        quizActive={quizActive}
         quizChoiceKey={quizChoiceKey}
+        canBoom={isLiveMode}
+        onBoomNode={(nodeId) => {
+          try {
+            engineRef.current.injectNodeCrash(nodeId, 10);
+            syncNow();
+          } catch {
+            // Node may have drained or reset between launch and impact.
+          }
+        }}
         reducedMotion={reducedMotion}
       />
       <CustomCursor reducedMotion={reducedMotion} />

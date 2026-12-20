@@ -364,3 +364,37 @@ export function playMemeLoomSfx(): void {
   playTone(ctx, 'triangle', 72.5, 55, 0, 0.21, 0.38);
   playTone(ctx, 'square', 108, 82, 0.09, 0.12, 0.18);
 }
+
+/**
+ * Snappy 8-bit portal rift zip when the Auditor teleports across the screen.
+ */
+export function playPortalJumpSfx(): void {
+  const ctx = getContext(false);
+  if (!ctx) return;
+  playTone(ctx, 'triangle', 320, 780, 0, 0.08, 0.22);
+  playTone(ctx, 'sine', 780, 240, 0.075, 0.085, 0.2);
+  playNoiseBurst(ctx, 'bandpass', 1800, 4, 0.02, 0.09, 0.12);
+}
+
+/**
+ * Punchy RPG ignition whoosh + ascending whistle.
+ */
+export function playRpgLaunchSfx(): void {
+  const ctx = getContext(true);
+  if (!ctx) return;
+  playNoiseBurst(ctx, 'bandpass', 1100, 1.8, 0, 0.22, 0.36);
+  playTone(ctx, 'square', 190, 520, 0, 0.2, 0.18);
+  playTone(ctx, 'triangle', 120, 260, 0, 0.14, 0.24);
+}
+
+/**
+ * Weighty 8-bit explosion on RPG impact.
+ */
+export function playRpgBoomSfx(): void {
+  const ctx = getContext(true);
+  if (!ctx) return;
+  playTone(ctx, 'triangle', 135, 36, 0, 0.32, 0.72);
+  playNoiseBurst(ctx, 'lowpass', 620, 1.0, 0, 0.34, 0.56);
+  playTone(ctx, 'square', 96, 42, 0.02, 0.18, 0.24);
+  playNoiseBurst(ctx, 'bandpass', 2200, 2.5, 0.04, 0.12, 0.2);
+}

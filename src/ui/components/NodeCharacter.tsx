@@ -601,6 +601,7 @@ export function NodeCharacter({
     <g transform={`translate(${x - halfW}, ${y - halfH})`}>
       <g
         className={`sprite-group ${draggable ? 'is-draggable' : ''}`}
+        data-node-id={node?.id}
         data-tier={visual.tier}
         data-status={node?.status ?? 'ok'}
         style={paletteStyle}
