@@ -80,8 +80,6 @@ body {
   font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
-  caret-color: transparent;
-  user-select: none;
 }
 
 button,
@@ -89,13 +87,6 @@ input,
 select {
   font-family: inherit;
   color: inherit;
-}
-
-input,
-textarea,
-[contenteditable="true"] {
-  caret-color: var(--tx);
-  user-select: text;
 }
 
 button:focus-visible,
@@ -3429,6 +3420,22 @@ body.reduced-motion * {
   color: #ffc5cc;
 }
 
+.quiz-speech.threat-alert {
+  border-top-color: var(--crit);
+}
+
+.quiz-speech.threat-alert .quiz-speech-who {
+  color: var(--crit);
+}
+
+.quiz-speech.threat-shielded {
+  border-top-color: #c084fc;
+}
+
+.quiz-speech.threat-shielded .quiz-speech-who {
+  color: #c084fc;
+}
+
 .quiz-speech-who {
   font-size: 8.5px;
   letter-spacing: 0.14em;
@@ -3597,6 +3604,27 @@ body.reduced-motion * {
 .quiz-auditor.state-auditor-farewell:not(.is-paused),
 .quiz-auditor.state-auditor-scan:not(.is-paused) {
   animation: quizFloat 2.8s ease-in-out infinite;
+}
+
+.quiz-auditor.is-threat .quiz-layer-mid {
+  filter: drop-shadow(0 0 8px rgba(255, 46, 76, 0.55));
+}
+
+.quiz-auditor.is-shielded .quiz-layer-mid {
+  filter: drop-shadow(0 0 7px rgba(192, 132, 252, 0.45));
+}
+
+.quiz-auditor.is-threat:not(.is-paused) {
+  animation: quizThreatBob 0.72s ease-in-out infinite;
+}
+
+.quiz-threat-badge {
+  animation: quizThreatBob 0.55s ease-in-out infinite;
+}
+
+@keyframes quizThreatBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
 }
 
 @media (hover: hover) and (pointer: fine) {

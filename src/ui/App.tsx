@@ -98,7 +98,25 @@ export function App() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [quizChoiceKey, setQuizChoiceKey] = useState<string>('');
   const [quizActive, setQuizActive] = useState<boolean>(false);
+  const [incidentAttack, setIncidentAttack] = useState<{
+    credStuffing: boolean;
+    ddos: boolean;
+    wafEnabled: boolean;
+  }>({ credStuffing: false, ddos: false, wafEnabled: false });
   const [learnStepIdx, setLearnStepIdx] = useState<number>(0);
+
+  const handleIncidentAttackChange = useCallback(
+    (next: { credStuffing: boolean; ddos: boolean; wafEnabled: boolean }) => {
+      setIncidentAttack((prev) =>
+        prev.credStuffing === next.credStuffing &&
+        prev.ddos === next.ddos &&
+        prev.wafEnabled === next.wafEnabled
+          ? prev
+          : next,
+      );
+    },
+    [],
+  );
 
   const engineRef = useRef<SimulationEngine>(new SimulationEngine(buildPreset('ecommerce-checkout', 'winter-2026')));
   const pendingPacketsRef = useRef<VisualPacketEvent[]>([]);
@@ -433,6 +451,10 @@ export function App() {
   const stealerFault = snapshot.faults.find((f) => f.kind === 'cred-stuffing');
   const hasCredStuffing = Boolean(stealerFault);
   const stealerTargetId = stealerFault?.nodeId ?? null;
+  const wafEnabled = Boolean(snapshot.defences.waf?.enabled);
+  const mascotCredStuffing = mode === 'incident' ? incidentAttack.credStuffing : hasCredStuffing;
+  const mascotDdos = mode === 'incident' ? incidentAttack.ddos : hasDdos;
+  const mascotWafEnabled = mode === 'incident' ? incidentAttack.wafEnabled : wafEnabled;
   const systemTier = computeSystemTier(snapshot.latest.nodes, baselineP95Ms);
 
   // Pick the highest-priority stressed/crashed node for live mascot reactions.
@@ -597,7 +619,7 @@ export function App() {
               credStuffingActive={hasCredStuffing}
               stealerTargetId={stealerTargetId}
               ddosActive={hasDdos}
-              wafEnabled={Boolean(snapshot.defences.waf?.enabled)}
+              wafEnabled={wafEnabled}
               pendingPacketsRef={pendingPacketsRef}
               isPlaying={isPlaying}
             />
@@ -618,6 +640,7 @@ export function App() {
             seed={seed}
             onQuizChoiceChange={setQuizChoiceKey}
             onQuizActiveChange={setQuizActive}
+            onAttackStateChange={handleIncidentAttackChange}
           />
         ) : (
           <ReplayPanel showBubbles={showBubbles} reducedMotion={reducedMotion} />
@@ -649,7 +672,9 @@ export function App() {
         quizChoiceKey={quizChoiceKey}
         teachTargetNodeId={mode === 'learn' ? activeTeachStep.nodeId : null}
         teachLine={mode === 'learn' ? activeTeachStep.mascotLine : undefined}
-        hasCredStuffing={hasCredStuffing}
+        hasCredStuffing={mascotCredStuffing}
+        hasDdos={mascotDdos}
+        wafEnabled={mascotWafEnabled}
         canBoom={isLiveMode}
         onBoomNode={(nodeId) => {
           try {

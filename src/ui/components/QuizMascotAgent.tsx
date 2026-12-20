@@ -123,6 +123,28 @@ const STEALER_LINES = [
   'Someone brought a leaked password list!',
 ] as const;
 
+const STEALER_LEARN_LINES = [
+  'Password Stealer! He steals privacy — enable WAF!',
+  'Live attack! Stealer tries leaked passwords. Toggle WAF!',
+] as const;
+
+const DDOS_LINES = [
+  'Evil Botnet flooding the edge! Enable WAF or RL!',
+  'DDoS spike incoming! Not real users — turn on WAF!',
+  'Bot army spotted at Source! Lock down the edge!',
+] as const;
+
+const DDOS_LEARN_LINES = [
+  'Evil Botnet flooding! Not innocent Source — enable WAF!',
+  'DDoS bots hitting the edge! Turn on WAF or Rate Limit!',
+] as const;
+
+const ATTACK_BLOCKED_LINES = {
+  stealer: 'Nice! WAF blocked the Password Stealer!',
+  ddos: 'Nice! WAF is dropping the Evil Botnet flood!',
+  both: 'Perimeter held! WAF is blocking both attacks!',
+} as const;
+
 const EXIT_LINES = [
   'I cannot watch this. Stepping out.',
   'Paging SRE. Do not touch anything.',
@@ -412,11 +434,13 @@ function AuditorSprite({
   showScan,
   showCable,
   showRpg,
+  threatMode = 'none',
 }: {
   gaze: Gaze;
   showScan?: boolean;
   showCable?: boolean;
   showRpg?: boolean;
+  threatMode?: 'none' | 'alert' | 'shielded';
 }) {
   const isMeme = gaze === 'meme-stare';
   const eyeOffsetX = gaze === 'quiz' ? -1 : 0;
@@ -489,6 +513,7 @@ function AuditorSprite({
         width={72}
         height={78}
         shapeRendering="crispEdges"
+        style={{ overflow: 'visible' }}
       >
         {isMeme ? (
           <>
@@ -536,6 +561,22 @@ function AuditorSprite({
             height={1}
             fill="#e8b85f"
           />
+        )}
+
+        {threatMode === 'alert' && (
+          <g className="quiz-threat-badge">
+            <rect x={10} y={-5} width={4} height={5} fill="#090b0f" />
+            <rect x={11} y={-4} width={2} height={3} fill="#ff2e4c" />
+            <rect x={10} y={1} width={4} height={3} fill="#090b0f" />
+            <rect x={11} y={2} width={2} height={1} fill="#fde047" />
+          </g>
+        )}
+
+        {threatMode === 'shielded' && (
+          <g>
+            <rect x={10} y={-4} width={4} height={4} fill="#090b0f" />
+            <rect x={11} y={-3} width={2} height={2} fill="#c084fc" />
+          </g>
         )}
 
         {showRpg && (
@@ -641,6 +682,8 @@ export interface QuizMascotAgentProps {
   teachTargetNodeId?: string | null;
   teachLine?: string;
   hasCredStuffing?: boolean;
+  hasDdos?: boolean;
+  wafEnabled?: boolean;
   canBoom?: boolean;
   onBoomNode?: (nodeId: string) => void;
   reducedMotion: boolean;
@@ -657,6 +700,8 @@ export function QuizMascotAgent({
   teachTargetNodeId = null,
   teachLine,
   hasCredStuffing = false,
+  hasDdos = false,
+  wafEnabled = false,
   canBoom = false,
   onBoomNode,
   reducedMotion,
@@ -691,6 +736,9 @@ export function QuizMascotAgent({
   const lastAlertKeyRef = useRef<string>('');
   const lastAlertAtRef = useRef<number>(0);
   const lastCredRef = useRef<boolean>(hasCredStuffing);
+  const lastDdosRef = useRef<boolean>(hasDdos);
+  const lastWafRef = useRef<boolean>(wafEnabled);
+  const restoreTeachTimerRef = useRef<number | null>(null);
   const boomSeqRef = useRef(0);
   const rpgBusyRef = useRef(false);
   const portalBusyRef = useRef(false);
@@ -1004,6 +1052,7 @@ export function QuizMascotAgent({
       if (rpgChargeTimerRef.current !== null) window.clearTimeout(rpgChargeTimerRef.current);
       if (boomTimerRef.current !== null) window.clearTimeout(boomTimerRef.current);
       if (fingerTimerRef.current !== null) window.clearTimeout(fingerTimerRef.current);
+      if (restoreTeachTimerRef.current !== null) window.clearTimeout(restoreTeachTimerRef.current);
     };
   }, [startAuditorCycle, clearScheduled, clearPortalTimers]);
 
@@ -1047,6 +1096,10 @@ export function QuizMascotAgent({
 
   // Guided Tour (Learn Mode): cancel ambient skits/exits, only speak teaching lines at a crisp pace.
   useEffect(() => {
+    if (restoreTeachTimerRef.current !== null) {
+      window.clearTimeout(restoreTeachTimerRef.current);
+      restoreTeachTimerRef.current = null;
+    }
     if (mode !== 'learn') {
       learnBoomCountRef.current = 0;
       return;
@@ -1076,21 +1129,97 @@ export function QuizMascotAgent({
       });
       portalHopTo(candidate);
     }, 100);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      if (restoreTeachTimerRef.current !== null) {
+        window.clearTimeout(restoreTeachTimerRef.current);
+        restoreTeachTimerRef.current = null;
+      }
+    };
   }, [mode, teachTargetNodeId, teachLine, clearScheduled, portalHopTo, say]);
 
-  // Dedicated alert line when a Password Stealer / credential-stuffing wave begins
+  // React to Password Stealer, Evil Botnet (DDoS), and WAF block transitions in EVERY mode.
   useEffect(() => {
-    const prev = lastCredRef.current;
+    const prevCred = lastCredRef.current;
+    const prevDdos = lastDdosRef.current;
+    const prevWaf = lastWafRef.current;
     lastCredRef.current = hasCredStuffing;
-    if (modeRef.current === 'learn') return;
-    if (!prev && hasCredStuffing && !rpgBusyRef.current) {
-      if (sceneRef.current === 'auditor-idle' || sceneRef.current === 'auditor-return') {
-        setGaze('wide');
-        say(pick(STEALER_LINES), 'auditor', 3600);
+    lastDdosRef.current = hasDdos;
+    lastWafRef.current = wafEnabled;
+
+    if (rpgBusyRef.current) return;
+
+    const credStarted = !prevCred && hasCredStuffing;
+    const ddosStarted = !prevDdos && hasDdos;
+    const wafToggled = prevWaf !== wafEnabled && (hasCredStuffing || hasDdos);
+    const attackEnded = (prevCred || prevDdos) && !hasCredStuffing && !hasDdos;
+
+    if (!credStarted && !ddosStarted && !wafToggled) {
+      if (attackEnded && (sceneRef.current === 'auditor-idle' || sceneRef.current === 'auditor-return')) {
+        setGaze(modeRef.current === 'learn' ? 'quiz' : 'user');
       }
+      return;
     }
-  }, [hasCredStuffing, pick, say]);
+
+    const isLearn = modeRef.current === 'learn';
+    const speakThreat = (text: string, nextGaze: Gaze) => {
+      if (sceneRef.current === 'away') {
+        if (pausedRef.current) return;
+        clearScheduled();
+        setScene('auditor-idle');
+        if (!isLearn) scheduleCycleExit();
+      } else {
+        const cur = sceneRef.current;
+        if (cur !== 'auditor-idle' && cur !== 'auditor-return' && cur !== 'auditor-enter') {
+          return;
+        }
+      }
+      lastAlertAtRef.current = performance.now();
+      setGaze(nextGaze);
+      if (restoreTeachTimerRef.current !== null) {
+        window.clearTimeout(restoreTeachTimerRef.current);
+        restoreTeachTimerRef.current = null;
+      }
+      const charMs = isLearn ? 34 : 26;
+      const holdMs = Math.max(2600, text.length * charMs + 1200);
+      say(text, 'auditor', isLearn ? undefined : holdMs, charMs);
+      if (isLearn) {
+        restoreTeachTimerRef.current = window.setTimeout(() => {
+          restoreTeachTimerRef.current = null;
+          if (modeRef.current === 'learn' && teachLineRef.current) {
+            say(teachLineRef.current, 'auditor', undefined, 34);
+            setGaze('quiz');
+          }
+        }, holdMs);
+      }
+    };
+
+    if (wafToggled) {
+      if (wafEnabled) {
+        const key = hasCredStuffing && hasDdos ? 'both' : hasCredStuffing ? 'stealer' : 'ddos';
+        speakThreat(ATTACK_BLOCKED_LINES[key], 'squint');
+      } else {
+        const who = hasCredStuffing && hasDdos ? 'Attacks are' : hasCredStuffing ? 'Stealer is' : 'Botnet is';
+        speakThreat(`WAF dropped! ${who} getting through!`, 'wide');
+      }
+      return;
+    }
+
+    if (credStarted) {
+      const msg = wafEnabled
+        ? 'Password Stealer spotted — WAF is already blocking him!'
+        : pick(isLearn ? STEALER_LEARN_LINES : STEALER_LINES);
+      speakThreat(msg, wafEnabled ? 'squint' : 'wide');
+      return;
+    }
+
+    if (ddosStarted) {
+      const msg = wafEnabled
+        ? 'Evil Botnet spotted — WAF is already dropping bots!'
+        : pick(isLearn ? DDOS_LEARN_LINES : DDOS_LINES);
+      speakThreat(msg, wafEnabled ? 'squint' : 'wide');
+    }
+  }, [hasCredStuffing, hasDdos, wafEnabled, clearScheduled, pick, say, scheduleCycleExit]);
 
   // Auto-dodge on mode switch, inspector open, or quiz modal appearance
   useEffect(() => {
@@ -1513,6 +1642,9 @@ export function QuizMascotAgent({
     speechFull.length > 0 && scene !== 'away' && scene !== 'drag-away' && portalPhase !== 'leaving';
   const whoLabel =
     speechVoice === 'intern' || speechVoice === 'muffled' ? 'INTERN' : 'AUDITOR';
+  const attackActive = hasCredStuffing || hasDdos;
+  const threatMode: 'none' | 'alert' | 'shielded' =
+    paused || !attackActive ? 'none' : wafEnabled ? 'shielded' : 'alert';
 
   const onLeftSide = typeof window !== 'undefined' && pos.x < window.innerWidth * 0.35;
   const nearTop = pos.y < 140;
@@ -1575,7 +1707,7 @@ export function QuizMascotAgent({
       >
         {showSpeech && (
           <div
-            className={`quiz-speech voice-${speechVoice} ${onLeftSide ? 'align-left' : 'align-right'} ${nearTop ? 'pos-below' : 'pos-above'}`}
+            className={`quiz-speech voice-${speechVoice} ${threatMode === 'alert' ? 'threat-alert' : threatMode === 'shielded' ? 'threat-shielded' : ''} ${onLeftSide ? 'align-left' : 'align-right'} ${nearTop ? 'pos-below' : 'pos-above'}`}
           >
             <span className="quiz-speech-who">{whoLabel}</span>
             <span className="quiz-speech-text">{speechShown}</span>
@@ -1633,7 +1765,7 @@ export function QuizMascotAgent({
               <button
                 ref={auditorBtnRef}
                 type="button"
-                className={`quiz-actor quiz-auditor variant-${variant} state-${scene} ${paused ? 'is-paused' : ''} ${portalPhase !== 'none' ? `portal-${portalPhase}` : ''}`}
+                className={`quiz-actor quiz-auditor variant-${variant} state-${scene} ${paused ? 'is-paused' : ''} ${threatMode === 'alert' ? 'is-threat' : threatMode === 'shielded' ? 'is-shielded' : ''} ${portalPhase !== 'none' ? `portal-${portalPhase}` : ''}`}
                 onPointerDown={handleActorPointerDown}
                 onPointerEnter={handleHover}
                 onPointerLeave={handleLeave}
@@ -1644,6 +1776,7 @@ export function QuizMascotAgent({
                   gaze={gaze}
                   showScan={scene === 'auditor-scan'}
                   showRpg={firingRpg}
+                  threatMode={threatMode}
                 />
               </button>
             )}

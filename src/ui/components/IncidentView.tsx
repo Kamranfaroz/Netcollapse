@@ -107,6 +107,11 @@ export interface IncidentViewProps {
   seed: string;
   onQuizChoiceChange?: (choiceKey: string) => void;
   onQuizActiveChange?: (active: boolean) => void;
+  onAttackStateChange?: (state: {
+    credStuffing: boolean;
+    ddos: boolean;
+    wafEnabled: boolean;
+  }) => void;
 }
 
 export function IncidentView({
@@ -115,6 +120,7 @@ export function IncidentView({
   seed,
   onQuizChoiceChange,
   onQuizActiveChange,
+  onAttackStateChange,
 }: IncidentViewProps) {
   const [scenarioIdx, setScenarioIdx] = useState(0);
   const scenario: ScenarioDefinition = SCENARIOS[scenarioIdx]!;
@@ -371,6 +377,29 @@ export function IncidentView({
   // Compute live part-wise incident callouts from fired events + stressed nodes.
   const incidentCallouts = new Map<string, { label: string; severity: 'warn' | 'crit' }>();
   const liveFaultEvents = activeFaultEvents.filter((ev) => sample.timeS <= ev.endsAtS + 2);
+  const incidentCredStuffing =
+    phase !== 'briefing' &&
+    phase !== 'complete' &&
+    liveFaultEvents.some((ev) => ev.kind === 'credStuffing');
+  const incidentDdos =
+    phase !== 'briefing' &&
+    phase !== 'complete' &&
+    liveFaultEvents.some((ev) => ev.kind === 'ddos');
+  const incidentWafEnabled = Boolean(def.waf?.enabled);
+
+  useEffect(() => {
+    onAttackStateChange?.({
+      credStuffing: incidentCredStuffing,
+      ddos: incidentDdos,
+      wafEnabled: incidentWafEnabled,
+    });
+  }, [incidentCredStuffing, incidentDdos, incidentWafEnabled, onAttackStateChange]);
+
+  useEffect(() => {
+    return () => {
+      onAttackStateChange?.({ credStuffing: false, ddos: false, wafEnabled: false });
+    };
+  }, [onAttackStateChange]);
   for (const ev of liveFaultEvents) {
     incidentCallouts.set(ev.nodeId, { label: ev.tag, severity: ev.severity });
     if (ev.kind === 'credStuffing' && !incidentCallouts.has('source')) {
@@ -560,17 +589,9 @@ export function IncidentView({
           rateLimiterEnabled={Boolean(def.rateLimiter?.enabled)}
           cacheCoalescing={Boolean(def.cacheCoalescing)}
           incidentCallouts={phase !== 'briefing' && phase !== 'complete' ? incidentCallouts : undefined}
-          credStuffingActive={
-            phase !== 'briefing' &&
-            phase !== 'complete' &&
-            liveFaultEvents.some((ev) => ev.kind === 'credStuffing')
-          }
-          ddosActive={
-            phase !== 'briefing' &&
-            phase !== 'complete' &&
-            liveFaultEvents.some((ev) => ev.kind === 'ddos')
-          }
-          wafEnabled={Boolean(def.waf?.enabled)}
+          credStuffingActive={incidentCredStuffing}
+          ddosActive={incidentDdos}
+          wafEnabled={incidentWafEnabled}
           pendingPacketsRef={pendingPacketsRef}
           isPlaying={isPlaying}
         />
