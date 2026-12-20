@@ -106,7 +106,7 @@ Every sprite has its own color signature, idle/hover/tap animations, and procedu
 - **3D cursor-tracked rig** with 8 distinct entrance/exit styles (`warp`, `drop`, `peek`, and a few weirder ones).
 - **Portal hopping and auto-dodge:** teleports cleanly instead of sliding over nodes, and moves clear of inspectors, quiz modals, docks, and replay logs. Fully draggable with a grounded shadow.
 - **Tap controls:** click him to toggle `Pause / Play`, `BOOM`, or `Reset corner`. Pausing locks him exactly where you placed him.
-- **BOOM launcher:** fires an oversized pixel rocket that shakes the stage and crashes a live node in Sandbox/Custom. He is less cooperative in stricter modes — though in Guided Tour, pushing your luck might eventually pay off.
+- **BOOM launcher:** fires an oversized pixel rocket aimed toward the target node, shaking the stage and crashing it live in Sandbox/Custom. He is less cooperative in stricter modes — though in Guided Tour, pushing your luck might eventually pay off.
 - **Live situational reactions:** reacts to node warnings/crashes, Password Stealer attacks (distinguishing missing/crashed Auth TLS, active TLS, and WAF blocks), Evil Botnet floods, and WAF toggles, with procedural pixel-voice blips (`BUB` / `FX` / `SFX` toggles in the top right; `SFX` is on by default after the first click and can be muted anytime). Hovering plays his hover animation without cutting off a line mid-sentence; once the full text is on screen, hovering swaps to a fresh remark. When the simulation or mascot is paused, the Auditor freezes cleanly, shows a `PAUSED` badge, disables `BOOM` and timed faults, and only plays hover animation until Play resumes.
 - **Uninvited visitors:** keep watching while you play — the Auditor is not always alone, and he is quick to silence anyone who talks out of turn. Everything that drops in can be hovered, tapped, or dragged.
 
@@ -120,7 +120,7 @@ Every graph in NetCollapse is plotted directly from live `SimulationEngine` samp
 
 The bottom dock tracks **Arrival Rate** (`total in · 0.5s`, with separate live `ok X/s` goodput readout so innocent `Source` traffic vs. total bot/retry arrivals stay distinct), **p95 Latency** (`ms`), **Error Rate** (`%`), **Revenue Loss** (cumulative `$`), and **Frustration** (`%`) alongside the live `03 Timeline` event feed. Colors shift automatically at warning and critical thresholds. In Sandbox mode, once a fault runs with any defence turned on, a faint dashed **`-- no def`** ghost baseline replays the exact same seed and fault schedule with defences off behind p95, Error Rate, and Rev Loss.
 
-Click **`M/M/1`** in the top bar at any time to run a live in-browser queueing self-test directly against `SimulationEngine` (`ρ = 0.30, 0.50, 0.70`, checking theory vs. measured `L`, `W`, and `Δ = 0`).
+Click **`M/M/1`** in the top bar at any time to run a live in-browser queueing self-test directly against `SimulationEngine` (`ρ = 0.30, 0.50, 0.70`, `3 / 3 / 4` runs per tier, checking theory vs. measured `L`, `W`, and `Δ = 0`). Editing the **Seed** field highlights unapplied input (`RESET` switches to `APPLY`) and keeps that active seed synced across the live run, `-- no def` ghost baselines, and `M/M/1`.
 
 <p align="center">
   <img src="docs/assets/telemetry-graphs.png" alt="Real 3840px UHD telemetry chart from midnight-flash-sale showing p95 latency overlay, throughput, decision trigger at T+29s, peak 1028ms, 4 sparklines, and live event timeline" width="100%" />
@@ -202,7 +202,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full technical map.
 
 | Function | Real Trigger |
 | :--- | :--- |
-| `playHoverSfx(kind)` / `playMascotTapSfx(kind)` | Hovering or clicking any of the 10 hardware node sprites |
+| `playHoverSfx(kind)` / `playMascotTapSfx(kind)` | Hovering or clicking any of the 10 hardware node sprites (including WAF's double-tap shield parry & deflect slam) |
 | `playTierWarningSfx(tier)` | Live system stress tier change (`nominal` / `elevated` / `critical` / `broken`) |
 | `playSimEventSfx(type)` | Engine event: `breaker-trip`, `cache-expire`, `chaos` injection, or `scale-up` boot |
 | `playStealerAlertSfx()` / `Hover` / `Tap` | Password Stealer wave injected, hovered, or tapped |
@@ -210,7 +210,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full technical map.
 | `playPixelSpeechBlip` / `playJudge*` / `playRpg*` / `playPortalJumpSfx` / `playMeme*` | Auditor mascot speech blips, hover/tap, portal hop, and BOOM launcher cues |
 
 - **Assets & licence:** all 16-bit sprites, icons, charts, banners, the standalone vector logo ([`docs/assets/logo.svg`](docs/assets/logo.svg)), and Web Audio cues in this repository are original code written for NetCollapse (plus local screenshots captured from our own build). No external asset packs, stock media, CDNs, or third-party fonts are used.
-- **Console polish:** flat obsidian-graphite UI, zero-radius hairline framing, WCAG-checked contrast (`--dim` `>= 5.6:1`), themed scrollbars, inline colored vector icons, machined reticle custom cursor (fine pointers only, hides over text inputs/touch/blur), inline offline SVG favicon, `Space` / `.` / `R` shortcuts, `prefers-reduced-motion` + manual `FX` toggle, and clean layout at `1024px+`.
+- **Console polish:** animated HD fractured-`N` SVG logo (staggered intro on load and when returning to Sandbox home, plus a subtle peek-and-pry hover surprise), flat obsidian-graphite UI, zero-radius hairline framing, WCAG-checked contrast (`--dim` `>= 5.6:1`), themed scrollbars, inline colored vector icons, machined reticle custom cursor (fine pointers only, hides over text inputs/touch/blur), inline offline SVG favicon, `Space` / `.` / `R` shortcuts, `prefers-reduced-motion` + manual `FX` toggle, and clean layout at `1024px+`.
 - **What this does NOT model:** single-region only (no cross-AZ partitions, TCP slow-start, GC pauses, or Raft/Paxos). Auth TLS models plaintext confidentiality visually while `src/sim/` fails closed (`503`) if an edge node crashes. Browser replay cannot capture live external sites due to browser sandboxing.
 
 ---
