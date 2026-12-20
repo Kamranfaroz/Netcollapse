@@ -370,6 +370,7 @@ export class SimulationEngine {
       this.savedRetryBeforeStorm = undefined;
     }
     this.syncDefencesObjects(this.nowS);
+    this.syncCredStuffingMultipliers();
     this.logEvent('config', 'info', 'Defence configuration updated');
   }
 
@@ -540,11 +541,17 @@ export class SimulationEngine {
       `${node.config.label ?? nodeId} crashed for ${durationS.toFixed(0)}s`,
       nodeId,
     );
+    if (nodeId === this.config.pipeline?.wafId) {
+      this.syncCredStuffingMultipliers();
+    }
     this.schedule(this.nowS + durationS, () => {
       if (!this.activeFaults.delete(faultId)) return;
       node.crashCount = Math.max(0, node.crashCount - 1);
       if (node.crashCount === 0 && node.status === 'crashed') {
         node.status = 'ok';
+        if (nodeId === this.config.pipeline?.wafId) {
+          this.syncCredStuffingMultipliers();
+        }
         this.logEvent('injection', 'info', `${node.config.label ?? nodeId} restored`, nodeId);
       }
     });
@@ -571,14 +578,24 @@ export class SimulationEngine {
     node.latencyMultipliers.clear();
     this.recomputeNodeLatencyFactor(node);
 
+    let clearedMalicious = false;
     for (const [faultId, fault] of [...this.activeFaults.entries()]) {
       if (fault.nodeId === nodeId) {
         this.activeFaults.delete(faultId);
+        if (this.ddosExtraRates.delete(faultId)) {
+          clearedMalicious = true;
+        }
         if (this.savedRetryBeforeStorm && this.savedRetryBeforeStorm.faultId === faultId) {
           this.defences.retry = this.savedRetryBeforeStorm.retry;
           this.savedRetryBeforeStorm = undefined;
         }
       }
+    }
+    if (clearedMalicious) {
+      this.rescheduleMaliciousArrival();
+    }
+    if (nodeId === this.config.pipeline?.wafId) {
+      this.syncCredStuffingMultipliers();
     }
 
     this.logEvent(
@@ -702,7 +719,7 @@ export class SimulationEngine {
     }
     const faultId = this.nextFaultId++;
     this.ddosExtraRates.set(faultId, ratePerS);
-    node.latencyMultipliers.set(faultId, 3.5);
+    node.latencyMultipliers.set(faultId, this.computeCredStuffingMultiplier());
     this.recomputeNodeLatencyFactor(node);
     this.activeFaults.set(faultId, {
       id: faultId,
@@ -1572,6 +1589,30 @@ export class SimulationEngine {
       factor *= m;
     }
     node.latencyFactor = factor;
+  }
+
+  // Scale credential-stuffing hashing penalty by the fraction of attacks slipping past WAF.
+  private computeCredStuffingMultiplier(): number {
+    const wafId = this.config.pipeline?.wafId;
+    const wafNode = wafId ? this.nodes.get(wafId) : undefined;
+    const wafActive = Boolean(
+      wafNode && wafNode.status === 'ok' && this.defences.waf?.enabled,
+    );
+    const passThrough = wafActive
+      ? 1 - Math.min(1, Math.max(0, this.defences.waf?.detectRate ?? 0))
+      : 1;
+    return 1 + 2.5 * passThrough;
+  }
+
+  private syncCredStuffingMultipliers(): void {
+    const mult = this.computeCredStuffingMultiplier();
+    for (const [faultId, fault] of this.activeFaults.entries()) {
+      if (fault.kind !== 'cred-stuffing' || !fault.nodeId) continue;
+      const target = this.nodes.get(fault.nodeId);
+      if (!target) continue;
+      target.latencyMultipliers.set(faultId, mult);
+      this.recomputeNodeLatencyFactor(target);
+    }
   }
 
   // ---------------------------------------------------------------------------

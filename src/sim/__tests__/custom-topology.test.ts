@@ -172,4 +172,43 @@ describe('Custom topology & live node tuning', () => {
       expect(s.conservationDelta).toBe(0);
     }
   });
+
+  it('scales down cred-stuffing latency when WAF is active, restores it on WAF crash, and stops malicious rate on fixNode', () => {
+    const nodes: NodeConfig[] = [
+      { id: 'waf', kind: 'waf', label: 'WAF', workers: 8, serviceRate: 300, queueCap: 300, timeoutS: 1.0 },
+      { id: 'tls', kind: 'encryption', label: 'Auth TLS', workers: 6, serviceRate: 220, queueCap: 160, timeoutS: 1.0 },
+      { id: 'api-1', kind: 'api', label: 'API-1', workers: 4, serviceRate: 60, queueCap: 40, timeoutS: 1.5 },
+    ];
+    const cfg = buildCustomSimConfig(nodes, 'cred-waf-test', 40, createDefaultDefences());
+    const eng = new SimulationEngine(cfg);
+
+    eng.injectCredentialStuffing(180, 12, 'tls');
+    eng.advance(0.5);
+    expect(eng.getLatestSample().nodes.find((n) => n.id === 'tls')?.latencyFactor).toBeCloseTo(3.5, 2);
+
+    // Enabling WAF (detectRate 0.92) scales hashing penalty to 1 + 2.5 * 0.08 = 1.2x
+    eng.updateDefences({ waf: { enabled: true, detectRate: 0.92 } });
+    eng.advance(0.5);
+    expect(eng.getLatestSample().nodes.find((n) => n.id === 'tls')?.latencyFactor).toBeCloseTo(1.2, 2);
+
+    // Crashing WAF puts full 3.5x penalty back while WAF is down
+    eng.injectNodeCrash('waf', 4);
+    eng.advance(0.5);
+    expect(eng.getLatestSample().nodes.find((n) => n.id === 'tls')?.latencyFactor).toBeCloseTo(3.5, 2);
+
+    // Fixing WAF drops penalty right back to 1.2x
+    eng.fixNode('waf');
+    eng.advance(0.5);
+    expect(eng.getLatestSample().nodes.find((n) => n.id === 'tls')?.latencyFactor).toBeCloseTo(1.2, 2);
+
+    // Fixing the targeted node clears BOTH latency multiplier and malicious arrival rate
+    eng.fixNode('tls');
+    const malBefore = eng.getLatestSample().maliciousArrivalsTotal;
+    eng.advance(2);
+    expect(eng.getLatestSample().nodes.find((n) => n.id === 'tls')?.latencyFactor).toBeCloseTo(1, 2);
+    expect(eng.getLatestSample().maliciousArrivalsTotal).toBe(malBefore);
+    for (const s of eng.getHistory()) {
+      expect(s.conservationDelta).toBe(0);
+    }
+  });
 });
