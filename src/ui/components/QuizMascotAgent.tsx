@@ -1274,7 +1274,9 @@ export function QuizMascotAgent({
     setFiringRpg(true);
     setGaze('squint');
     playRpgChargeSfx();
-    say(`Locking warhead on ${targetLabel}...`, 'auditor', 2600);
+    const lockText = `Locking warhead on ${targetLabel}...`;
+    const lockReadMs = Math.max(1400, lockText.length * 26 + 700);
+    say(lockText, 'auditor', lockReadMs + 1000);
 
     const detonate = (tx: number, ty: number) => {
       setRocketState(null);
@@ -1369,7 +1371,7 @@ export function QuizMascotAgent({
       rpgChargeTimerRef.current = window.setTimeout(() => {
         rpgChargeTimerRef.current = null;
         launch();
-      }, 520);
+      }, lockReadMs);
     }
   };
 
