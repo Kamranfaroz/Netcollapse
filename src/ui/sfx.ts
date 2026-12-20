@@ -6,9 +6,44 @@ let masterGain: GainNode | null = null;
 let sfxEnabled = true;
 let lastHoverMs = 0;
 let lastEventMs = 0;
+let unlockListenersAttached = false;
+
+const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'keydown', 'touchstart', 'click'] as const;
+
+function detachUnlockListeners(): void {
+  if (!unlockListenersAttached || typeof window === 'undefined') return;
+  for (const ev of UNLOCK_EVENTS) {
+    window.removeEventListener(ev, handleUnlockGesture, true);
+  }
+  unlockListenersAttached = false;
+}
+
+function handleUnlockGesture(): void {
+  if (!sfxEnabled) return;
+  const ctx = getContext(true);
+  if (ctx?.state === 'running') {
+    detachUnlockListeners();
+  }
+}
+
+function ensureUnlockListeners(): void {
+  if (unlockListenersAttached || typeof window === 'undefined') return;
+  if (audioCtx?.state === 'running') return;
+  for (const ev of UNLOCK_EVENTS) {
+    window.addEventListener(ev, handleUnlockGesture, { capture: true, passive: true });
+  }
+  unlockListenersAttached = true;
+}
 
 export function setSfxEnabled(enabled: boolean): void {
   sfxEnabled = enabled;
+  if (!enabled || typeof window === 'undefined') return;
+  ensureUnlockListeners();
+  // Create/resume eagerly so permissive browsers play hover & sim SFX with zero clicks.
+  const ctx = getContext(true);
+  if (ctx?.state === 'running') {
+    detachUnlockListeners();
+  }
 }
 
 export function isSfxEnabled(): boolean {
@@ -27,15 +62,23 @@ function getContext(allowCreate: boolean): AudioContext | null {
     masterGain = audioCtx.createGain();
     masterGain.gain.value = 0.13;
     masterGain.connect(audioCtx.destination);
+    // Detach gesture listeners once the browser transitions the context to running.
+    audioCtx.addEventListener('statechange', () => {
+      if (audioCtx?.state === 'running') detachUnlockListeners();
+    });
   }
   if (audioCtx.state === 'suspended' && allowCreate) {
-    void audioCtx.resume().catch(() => { });
+    void audioCtx.resume().catch(() => {});
   }
   return audioCtx.state === 'running' ? audioCtx : null;
 }
 
 export function unlockSfx(): void {
-  getContext(true);
+  ensureUnlockListeners();
+  const ctx = getContext(true);
+  if (ctx?.state === 'running') {
+    detachUnlockListeners();
+  }
 }
 
 function playTone(
