@@ -174,8 +174,8 @@ export function ChaosPanel({
               ? 'WAF blocking stealer at edge'
               : tlsActive
                 ? wafDown
-                  ? 'WAF crashed — Auth TLS still stops reading'
-                  : 'Auth TLS stops plaintext reading'
+                  ? 'WAF crashed — TLS hides reads, load still hits'
+                  : 'TLS hides reads — enable WAF to stop load'
                 : tlsDown
                   ? 'Auth TLS crashed — stealer can read passwords!'
                   : wafDown

@@ -54,12 +54,13 @@ export function StealerCharacter({
 
   const isWafBlocked = defenseState === 'waf-blocked';
   const isTlsShielded = defenseState === 'tls-shielded';
-  const isStopped = isWafBlocked || isTlsShielded;
+  // Only WAF truly halts the stealer's flood; Auth TLS stops reading while encrypted load still hits APIs.
+  const isStopped = isWafBlocked;
 
   const bubbleText = isWafBlocked
     ? 'WAF blocked my keys!'
     : isTlsShielded
-      ? "TLS encrypted! Can't read!"
+      ? "Can't read, still flooding!"
       : tlsDown && wafDown
         ? 'WAF & TLS down! Reading!'
         : tlsDown
@@ -71,7 +72,7 @@ export function StealerCharacter({
   const statusTag = isWafBlocked
     ? 'BLOCKED BY WAF'
     : isTlsShielded
-      ? 'STOPPED BY TLS'
+      ? 'NO READ · SPRAYING'
       : tlsDown
         ? 'TLS DOWN · READING'
         : wafDown
@@ -156,12 +157,19 @@ export function StealerCharacter({
             />
           </g>
         ) : isTlsShielded ? (
-          /* Crisp pixel padlock impact glyph showing Auth TLS encrypted the traffic */
-          <g transform={`translate(${ex.toFixed(1)}, ${ey.toFixed(1)})`} shapeRendering="crispEdges">
-            <rect x={-6} y={-6} width={12} height={12} fill="#38bdf8" opacity={0.2} />
-            <rect x={-3} y={-5} width={6} height={4} fill="none" stroke="#bae6fd" strokeWidth={1.5} />
-            <rect x={-4.5} y={-1} width={9} height={6} fill="#0b1520" stroke="#38bdf8" strokeWidth={1.2} />
-            <rect x={-1} y={1} width={2} height={2} fill="#bae6fd" />
+          /* Padlock on Auth TLS shows reading is blocked, while animated packets show load still flows. */
+          <g>
+            {!reducedMotion && (
+              <rect width={6} height={4} x={-3} y={-2} fill="#38bdf8" stroke="#bae6fd" strokeWidth={0.7}>
+                <animateMotion dur="0.65s" repeatCount="indefinite" path={beamPath} />
+              </rect>
+            )}
+            <g transform={`translate(${ex.toFixed(1)}, ${ey.toFixed(1)})`} shapeRendering="crispEdges">
+              <rect x={-6} y={-6} width={12} height={12} fill="#38bdf8" opacity={0.2} />
+              <rect x={-3} y={-5} width={6} height={4} fill="none" stroke="#bae6fd" strokeWidth={1.5} />
+              <rect x={-4.5} y={-1} width={9} height={6} fill="#0b1520" stroke="#38bdf8" strokeWidth={1.2} />
+              <rect x={-1} y={1} width={2} height={2} fill="#bae6fd" />
+            </g>
           </g>
         ) : (
           !reducedMotion && (
@@ -264,7 +272,7 @@ export function StealerCharacter({
               {/* Shadowed face recess */}
               <rect x={4} y={4} width={8} height={4} fill="#0d0812" />
 
-              {/* Visor eyes — wide/rattled when stopped by WAF or TLS, sinister slit when reading */}
+              {/* Visor eyes — rattled only when WAF blocks him; still active when only TLS encrypts */}
               {isStopped ? (
                 <>
                   <rect x={5} y={4} width={2} height={3} fill="#f0f2f8" />
