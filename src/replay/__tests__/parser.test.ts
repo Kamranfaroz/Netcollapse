@@ -168,4 +168,92 @@ describe('Offline HAR & JSON Access-Log Parser', () => {
     expect(msg.stats.redirects).toBe(1);
     expect(msg.stats.cacheHits).toBe(3);
   });
+
+  it('prefers HAR page host over CDN frequency and recognizes extensionless CSS via mimeType', () => {
+    const har = '\uFEFF' + JSON.stringify({
+      log: {
+        version: '1.2',
+        pages: [{ title: 'http://www.igvita.com/' }],
+        entries: [
+          {
+            startedDateTime: '2012-08-28T05:14:24.803Z',
+            time: 121,
+            request: { method: 'GET', url: 'http://www.igvita.com/' },
+            response: { status: 200, bodySize: 3625, content: { size: 9521, mimeType: 'text/html' } },
+            timings: { dns: -1, wait: 112, receive: 6 },
+          },
+          {
+            startedDateTime: '2012-08-28T05:14:25.011Z',
+            time: 10,
+            request: { method: 'GET', url: 'http://fonts.googleapis.com/css?family=Open+Sans' },
+            response: { status: 200, bodySize: 0, content: { size: 542, mimeType: 'text/css' } },
+            timings: { dns: -1, wait: -1, receive: 2 },
+          },
+          {
+            startedDateTime: '2012-08-28T05:14:25.017Z',
+            time: 31,
+            request: { method: 'GET', url: 'http://1-ps.googleusercontent.com/style.css' },
+            response: { status: 304, bodySize: 0, headers: [{ name: 'Age', value: '83556' }], content: { size: 14679, mimeType: 'text/css' } },
+            timings: { dns: -1, wait: 24, receive: 2 },
+          },
+          {
+            startedDateTime: '2012-08-28T05:14:25.021Z',
+            time: 30,
+            request: { method: 'GET', url: 'http://1-ps.googleusercontent.com/app.js' },
+            response: { status: 304, bodySize: 0, headers: [{ name: 'Age', value: '225828' }], content: { size: 11831, mimeType: 'text/javascript' } },
+            timings: { dns: -1, wait: 27, receive: 1 },
+          },
+          {
+            startedDateTime: '2012-08-28T05:14:25.123Z',
+            time: 91,
+            request: { method: 'GET', url: 'http://1-ps.googleusercontent.com/beacon?ok=1' },
+            response: { status: 204, bodySize: 0, content: { size: 0, mimeType: 'text/plain' } },
+            timings: { dns: -1, wait: 70, receive: 7 },
+          },
+        ],
+      },
+    });
+    const parsed = parseReplayText(har);
+    expect(parsed.siteProfile.primaryHost).toBe('www.igvita.com');
+    expect(parsed.siteProfile.externalHosts).toContain('1-ps.googleusercontent.com');
+    expect(parsed.siteProfile.externalHosts).not.toContain('www.igvita.com');
+    expect(parsed.siteProfile.staticCount).toBe(3);
+    expect(parsed.siteProfile.hasDb).toBe(false);
+    expect(parsed.siteProfile.hasPlainHttp).toBe(true);
+    expect(parsed.siteProfile.hasTls).toBe(false);
+    expect(parsed.stats.cacheHits).toBe(2);
+    expect(parsed.entries[1]!.sizeBytes).toBe(542);
+  });
+
+  it('parses wrapped JSON objects, NDJSON lines, and Nginx/Apache CLF access logs', () => {
+    const wrapped = parseReplayText(JSON.stringify({
+      requests: [
+        { ts: 1000, verb: 'post', endpoint: '/api/login', statusCode: '403', responseTime: '14' },
+        { ts: 1200, verb: 'get', endpoint: '/api/items', statusCode: '200', responseTime: '48' },
+      ],
+    }));
+    expect(wrapped.format).toBe('json-log');
+    expect(wrapped.entries.length).toBe(2);
+    expect(wrapped.entries[0]!.status).toBe(403);
+    expect(wrapped.entries[0]!.durationMs).toBe(14);
+
+    const ndjson = parseReplayText(
+      '{"url":"/a","status":200,"latencyMs":20}\n{"url":"/b","status":429,"latencyMs":5}\n',
+    );
+    expect(ndjson.format).toBe('ndjson');
+    expect(ndjson.entries.length).toBe(2);
+    expect(ndjson.stats.rateLimited).toBe(1);
+
+    const clf = parseReplayText([
+      '# comment line',
+      '127.0.0.1 - - [20/Dec/2026:12:00:00 +0000] "GET /api/catalog HTTP/1.1" 200 1234',
+      '127.0.0.1 - - [20/Dec/2026:12:00:01 +0000] "POST /api/login HTTP/1.1" 403 80',
+      '127.0.0.1 - - [20/Dec/2026:12:00:02 +0000] "GET /favicon.ico HTTP/1.1" 404 -',
+    ].join('\n'));
+    expect(clf.format).toBe('access-log');
+    expect(clf.entries.length).toBe(3);
+    expect(clf.entries[1]!.malicious).toBe(true);
+    expect(clf.stats.clientErrors).toBe(1);
+    expect(clf.entries[2]!.sizeBytes).toBe(0);
+  });
 });

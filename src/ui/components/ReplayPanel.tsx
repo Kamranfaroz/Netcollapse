@@ -476,7 +476,7 @@ export function ReplayPanel({
         </div>
 
         <p style={{ margin: 0, fontSize: 11.5, color: 'var(--mute)', lineHeight: 1.45 }}>
-          Read-only replay of an exported <code>.har</code> or JSON access log. Characters adapt to the website&apos;s real traffic with zero network calls.
+          Read-only replay of an exported <code>.har</code>, JSON log, NDJSON, or Nginx/Apache access log. Zero network calls.
         </p>
 
         <div
@@ -493,12 +493,12 @@ export function ReplayPanel({
             if (file) void handleFile(file);
           }}
         >
-          <span>Drop .har or .json trace (≤10 MB)</span>
+          <span>Drop .har / .json / .ndjson / .log (≤10 MB)</span>
           <label className="sys-btn" style={{ display: 'inline-flex', alignItems: 'center', marginTop: 6 }}>
             [ CHOOSE FILE ]
             <input
               type="file"
-              accept=".har,.json,application/json"
+              accept=".har,.json,.jsonl,.ndjson,.log,.txt,application/json,text/plain"
               style={{ display: 'none' }}
               onChange={(e) => {
                 const file = e.target.files?.[0];

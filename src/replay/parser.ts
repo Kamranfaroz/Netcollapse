@@ -75,7 +75,7 @@ export interface ReplaySiteProfile {
 }
 
 export interface ParsedReplay {
-  format: 'har' | 'json-log';
+  format: 'har' | 'json-log' | 'ndjson' | 'access-log';
   entries: ReplayEntry[];
   durationMs: number;
   totalBytes: number;
@@ -97,11 +97,36 @@ export interface ParsedReplay {
 
 const STATIC_RE =
   /(\.(js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|map)$|\/(static|assets|_next|cdn|media|images|fonts)\/)/i;
+const STATIC_MIME_RE = /(text\/css|javascript|ecmascript|image\/|font\/|video\/|audio\/)/i;
 const AUTH_RE = /\/(login|signin|sign-in|signup|auth|oauth|token|session|password|sso)\b/i;
 const PAY_RE = /\/(payment|pay|checkout|stripe|paypal|billing|cart|order)\b/i;
 const REALTIME_RE = /\/(ws|wss|socket|chat|message|messages|stream|sse|enroll|register|reg)\b/i;
 const UNIV_RE = /\/(enroll|course|courses|student|grade|grades|registrar|campus)\b/i;
 const CACHE_HINT_RE = /\/(catalog|product|products|drop|sku|items|search|feed)\b/i;
+const CLF_LINE_RE =
+  /^\S+\s+\S+\s+\S+\s+\[([^\]]+)\]\s+"([A-Z]+)\s+(\S+)(?:\s+[^"]*)?"\s+(\d{3})\s+(\d+|-)(?:\s+(\d+(?:\.\d+)?))?/i;
+
+const MONTH_INDEX: Record<string, number> = {
+  Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5,
+  Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11,
+};
+
+interface RawParsedItem {
+  tsMs: number | null;
+  method: string;
+  path: string;
+  host: string;
+  httpScheme: 'https' | 'http' | 'unknown';
+  status: number;
+  durationMs: number;
+  sizeBytes: number;
+  malicious: boolean;
+  isCacheHit: boolean;
+  isStaticMime: boolean;
+  isHtmlDoc: boolean;
+  hasDnsTiming: boolean;
+  origIdx: number;
+}
 
 function sanitizeText(value: unknown, fallback: string, maxLen = 120): string {
   if (typeof value !== 'string') return fallback;
@@ -158,12 +183,20 @@ function hasHarCacheHitHeader(headers: unknown): boolean {
   return false;
 }
 
-function sanitizeNonNegNumber(value: unknown, fallback = 0): { value: number; clamped: boolean } {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return { value: fallback, clamped: false };
+function parseFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const n = Number(value.trim());
+    if (Number.isFinite(n)) return n;
   }
-  if (value < 0) return { value: 0, clamped: true };
-  return { value, clamped: false };
+  return null;
+}
+
+function sanitizeNonNegNumber(value: unknown, fallback = 0): { value: number; clamped: boolean } {
+  const n = parseFiniteNumber(value);
+  if (n === null) return { value: fallback, clamped: false };
+  if (n < 0) return { value: 0, clamped: true };
+  return { value: n, clamped: false };
 }
 
 function statusToOutcome(status: number): RequestOutcome {
@@ -174,17 +207,188 @@ function statusToOutcome(status: number): RequestOutcome {
   return 'success';
 }
 
-function parseTimestampMs(raw: unknown): number | null {
-  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+function parseClfTimestampMs(raw: string): number | null {
+  const m = raw.match(/^(\d{2})\/([A-Za-z]{3})\/(\d{4}):(\d{2}):(\d{2}):(\d{2})\s+([+-]\d{4})$/);
+  if (!m) return null;
+  const mon = MONTH_INDEX[m[2]!];
+  if (mon === undefined) return null;
+  const tz = m[7]!;
+  const iso = `${m[3]}-${String(mon + 1).padStart(2, '0')}-${m[1]}T${m[4]}:${m[5]}:${m[6]}${tz.slice(0, 3)}:${tz.slice(3)}`;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function parseTimestampMs(raw: unknown, allowSmallNumber = true): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    if (!allowSmallNumber && raw < 1_000_000_000) return null;
+    return raw;
+  }
   if (typeof raw === 'string') {
-    const ms = Date.parse(raw);
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const ms = Date.parse(trimmed);
     if (Number.isFinite(ms)) return ms;
+    const asNum = Number(trimmed);
+    if (Number.isFinite(asNum) && (allowSmallNumber || asNum >= 1_000_000_000)) return asNum;
+    return parseClfTimestampMs(trimmed);
   }
   return null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseJsonLogItem(item: Record<string, unknown>, origIdx: number): {
+  raw: RawParsedItem;
+  clamped: boolean;
+} {
+  const reqObj = isRecord(item.request) ? item.request : null;
+  const resObj = isRecord(item.response) ? item.response : null;
+
+  const rawDur =
+    item.durationMs ??
+    item.latencyMs ??
+    item.duration ??
+    item.responseTime ??
+    item.elapsed ??
+    item.rt ??
+    (typeof item.time === 'number' && item.time < 1_000_000_000 ? item.time : undefined);
+  const durCheck = sanitizeNonNegNumber(rawDur, 0);
+
+  const rawStatusNum = parseFiniteNumber(
+    item.status ?? item.statusCode ?? item.code ?? item.httpStatus ?? resObj?.status,
+  );
+  const status = rawStatusNum !== null ? Math.max(0, Math.trunc(rawStatusNum)) : 200;
+
+  const sizeCheck = sanitizeNonNegNumber(
+    item.sizeBytes ?? item.bytes ?? item.bodySize ?? item.size ?? item.contentLength ?? resObj?.bodySize,
+    0,
+  );
+
+  const ts =
+    parseTimestampMs(item.timestampMs) ??
+    parseTimestampMs(item.timestamp) ??
+    parseTimestampMs(item.ts) ??
+    parseTimestampMs(item.startedDateTime) ??
+    parseTimestampMs(item.date) ??
+    parseTimestampMs(item.time, false);
+
+  const urlMeta = parseUrlMeta(
+    item.path ?? item.url ?? item.uri ?? item.endpoint ?? item.requestUrl ?? reqObj?.url,
+  );
+  const mime =
+    typeof item.mimeType === 'string'
+      ? item.mimeType
+      : typeof (resObj?.content && isRecord(resObj.content) ? resObj.content.mimeType : undefined) === 'string'
+        ? String((resObj!.content as Record<string, unknown>).mimeType)
+        : '';
+
+  return {
+    clamped: durCheck.clamped,
+    raw: {
+      tsMs: ts,
+      method: sanitizeText(item.method ?? item.verb ?? item.httpMethod ?? reqObj?.method, 'GET', 12).toUpperCase(),
+      path: urlMeta.path,
+      host: urlMeta.host,
+      httpScheme: urlMeta.httpScheme,
+      status,
+      durationMs: durCheck.value,
+      sizeBytes: sizeCheck.value,
+      malicious: Boolean(item.malicious) || status === 403,
+      isCacheHit: status === 304 || Boolean(item.cacheHit),
+      isStaticMime: STATIC_MIME_RE.test(mime),
+      isHtmlDoc: mime.toLowerCase().includes('text/html'),
+      hasDnsTiming: false,
+      origIdx,
+    },
+  };
+}
+
+function tryParseAccessLogLines(text: string): {
+  items: RawParsedItem[];
+  skipped: number;
+  truncated: boolean;
+} | null {
+  const lines = text.split(/\r?\n/);
+  const items: RawParsedItem[] = [];
+  let skipped = 0;
+  let truncated = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!.trim();
+    if (!line || line.startsWith('#')) continue;
+    const m = line.match(CLF_LINE_RE);
+    if (!m) {
+      skipped += 1;
+      continue;
+    }
+    if (items.length >= MAX_REPLAY_ENTRIES) {
+      truncated = true;
+      break;
+    }
+    const urlMeta = parseUrlMeta(m[3]);
+    const status = Math.max(0, Number.parseInt(m[4]!, 10) || 0);
+    const sizeBytes = m[5] === '-' ? 0 : Math.max(0, Number.parseInt(m[5]!, 10) || 0);
+    const durRaw = m[6] !== undefined ? Number(m[6]) : 0;
+    const durationMs = Number.isFinite(durRaw) && durRaw >= 0 ? durRaw : 0;
+
+    items.push({
+      tsMs: parseClfTimestampMs(m[1]!),
+      method: sanitizeText(m[2], 'GET', 12).toUpperCase(),
+      path: urlMeta.path,
+      host: urlMeta.host,
+      httpScheme: urlMeta.httpScheme,
+      status,
+      durationMs,
+      sizeBytes,
+      malicious: status === 403,
+      isCacheHit: status === 304,
+      isStaticMime: false,
+      isHtmlDoc: false,
+      hasDnsTiming: false,
+      origIdx: items.length,
+    });
+  }
+
+  return items.length > 0 ? { items, skipped, truncated } : null;
+}
+
+function tryParseNdjson(text: string): {
+  items: RawParsedItem[];
+  skipped: number;
+  clamped: number;
+  truncated: boolean;
+} | null {
+  const lines = text.split(/\r?\n/);
+  const items: RawParsedItem[] = [];
+  let skipped = 0;
+  let clamped = 0;
+  let truncated = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!.trim();
+    if (!line) continue;
+    if (!line.startsWith('{')) return null;
+    try {
+      const obj: unknown = JSON.parse(line);
+      if (!isRecord(obj)) {
+        skipped += 1;
+        continue;
+      }
+      if (items.length >= MAX_REPLAY_ENTRIES) {
+        truncated = true;
+        break;
+      }
+      const res = parseJsonLogItem(obj, items.length);
+      if (res.clamped) clamped += 1;
+      items.push(res.raw);
+    } catch {
+      skipped += 1;
+    }
+  }
+
+  return items.length > 0 ? { items, skipped, clamped, truncated } : null;
 }
 
 /**
@@ -199,146 +403,163 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
     );
   }
 
-  if (typeof rawText !== 'string' || rawText.trim().length === 0) {
+  if (typeof rawText !== 'string') {
     throw new ReplayParseError('EMPTY_FILE', 'The selected file is empty.');
   }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    throw new ReplayParseError('INVALID_JSON', 'File is not valid JSON or HAR 1.2.');
+  const cleanText = rawText.replace(/^\uFEFF/, '');
+  if (cleanText.trim().length === 0) {
+    throw new ReplayParseError('EMPTY_FILE', 'The selected file is empty.');
   }
 
   const warnings: string[] = [];
   let clampedTimings = 0;
   let skippedInvalid = 0;
   let truncated = false;
+  let pageHost = '';
+  const rawItems: RawParsedItem[] = [];
+  let format: ParsedReplay['format'] = 'json-log';
 
-  const rawItems: Array<{
-    tsMs: number | null;
-    method: string;
-    path: string;
-    host: string;
-    httpScheme: 'https' | 'http' | 'unknown';
-    status: number;
-    durationMs: number;
-    sizeBytes: number;
-    malicious: boolean;
-    isCacheHit: boolean;
-    hasDnsTiming: boolean;
-    origIdx: number;
-  }> = [];
+  let parsed: unknown;
+  let jsonOk = false;
+  try {
+    parsed = JSON.parse(cleanText);
+    jsonOk = true;
+  } catch {
+    jsonOk = false;
+  }
 
-  let format: 'har' | 'json-log';
-
-  if (isRecord(parsed) && isRecord(parsed.log) && Array.isArray(parsed.log.entries)) {
-    format = 'har';
-    const list = parsed.log.entries;
-    const limit = Math.min(list.length, MAX_REPLAY_ENTRIES);
-    if (list.length > MAX_REPLAY_ENTRIES) truncated = true;
-
-    for (let i = 0; i < limit; i += 1) {
-      const entry = list[i];
-      if (!isRecord(entry)) {
-        skippedInvalid += 1;
-        continue;
-      }
-      const req = isRecord(entry.request) ? entry.request : {};
-      const res = isRecord(entry.response) ? entry.response : {};
-      const timings = isRecord(entry.timings) ? entry.timings : {};
-
-      const timeCheck = sanitizeNonNegNumber(entry.time, NaN);
-      let dur = timeCheck.value;
-      if (timeCheck.clamped) clampedTimings += 1;
-      if (!Number.isFinite(dur)) {
-        const wait = sanitizeNonNegNumber(timings.wait, 0);
-        const recv = sanitizeNonNegNumber(timings.receive, 0);
-        if (wait.clamped || recv.clamped) clampedTimings += 1;
-        dur = wait.value + recv.value;
+  if (jsonOk) {
+    if (isRecord(parsed) && isRecord(parsed.log) && Array.isArray(parsed.log.entries)) {
+      format = 'har';
+      if (Array.isArray(parsed.log.pages) && isRecord(parsed.log.pages[0])) {
+        const pageMeta = parseUrlMeta(parsed.log.pages[0].title);
+        if (pageMeta.host) pageHost = pageMeta.host;
       }
 
-      const rawStatus =
-        typeof res.status === 'number' && Number.isFinite(res.status) ? Math.trunc(res.status) : 0;
-      const status = rawStatus < 0 ? 0 : rawStatus;
-      const sizeCheck = sanitizeNonNegNumber(res.bodySize, 0);
-      const urlMeta = parseUrlMeta(req.url);
-      const isCacheHit =
-        status === 304 ||
-        Boolean(entry._fromCache) ||
-        hasHarCacheHitHeader(res.headers);
-      const hasDnsTiming =
-        typeof timings.dns === 'number' && Number.isFinite(timings.dns) && timings.dns > 0;
+      const list = parsed.log.entries;
+      const limit = Math.min(list.length, MAX_REPLAY_ENTRIES);
+      if (list.length > MAX_REPLAY_ENTRIES) truncated = true;
 
-      rawItems.push({
-        tsMs: parseTimestampMs(entry.startedDateTime),
-        method: sanitizeText(req.method, 'GET', 12).toUpperCase(),
-        path: urlMeta.path,
-        host: urlMeta.host,
-        httpScheme: urlMeta.httpScheme,
-        status,
-        durationMs: dur,
-        sizeBytes: sizeCheck.value,
-        malicious: status === 403,
-        isCacheHit,
-        hasDnsTiming,
-        origIdx: i,
-      });
-    }
-  } else if (Array.isArray(parsed)) {
-    format = 'json-log';
-    const limit = Math.min(parsed.length, MAX_REPLAY_ENTRIES);
-    if (parsed.length > MAX_REPLAY_ENTRIES) truncated = true;
+      for (let i = 0; i < limit; i += 1) {
+        const entry = list[i];
+        if (!isRecord(entry)) {
+          skippedInvalid += 1;
+          continue;
+        }
+        const req = isRecord(entry.request) ? entry.request : {};
+        const res = isRecord(entry.response) ? entry.response : {};
+        const content = isRecord(res.content) ? res.content : {};
+        const timings = isRecord(entry.timings) ? entry.timings : {};
 
-    for (let i = 0; i < limit; i += 1) {
-      const item = parsed[i];
-      if (!isRecord(item)) {
-        skippedInvalid += 1;
-        continue;
+        const timeCheck = sanitizeNonNegNumber(entry.time, NaN);
+        let dur = timeCheck.value;
+        if (timeCheck.clamped) clampedTimings += 1;
+        if (!Number.isFinite(dur)) {
+          const wait = sanitizeNonNegNumber(timings.wait, 0);
+          const recv = sanitizeNonNegNumber(timings.receive, 0);
+          if (wait.clamped || recv.clamped) clampedTimings += 1;
+          dur = wait.value + recv.value;
+        }
+
+        const rawStatusNum = parseFiniteNumber(res.status);
+        const status = rawStatusNum !== null ? Math.max(0, Math.trunc(rawStatusNum)) : 0;
+        const bodyNum = parseFiniteNumber(res.bodySize);
+        const contentNum = parseFiniteNumber(content.size);
+        const sizeBytes =
+          bodyNum !== null && bodyNum > 0
+            ? bodyNum
+            : contentNum !== null && contentNum > 0
+              ? contentNum
+              : 0;
+
+        const urlMeta = parseUrlMeta(req.url);
+        const mime = typeof content.mimeType === 'string' ? content.mimeType : '';
+        const isCacheHit =
+          status === 304 ||
+          Boolean(entry._fromCache) ||
+          hasHarCacheHitHeader(res.headers);
+        const hasDnsTiming =
+          typeof timings.dns === 'number' && Number.isFinite(timings.dns) && timings.dns > 0;
+
+        rawItems.push({
+          tsMs: parseTimestampMs(entry.startedDateTime),
+          method: sanitizeText(req.method, 'GET', 12).toUpperCase(),
+          path: urlMeta.path,
+          host: urlMeta.host,
+          httpScheme: urlMeta.httpScheme,
+          status,
+          durationMs: dur,
+          sizeBytes,
+          malicious: status === 403,
+          isCacheHit,
+          isStaticMime: STATIC_MIME_RE.test(mime),
+          isHtmlDoc: mime.toLowerCase().includes('text/html'),
+          hasDnsTiming,
+          origIdx: i,
+        });
       }
-      const rawDur =
-        item.durationMs !== undefined
-          ? item.durationMs
-          : item.latencyMs !== undefined
-            ? item.latencyMs
-            : item.duration;
-      const durCheck = sanitizeNonNegNumber(rawDur, 0);
-      if (durCheck.clamped) clampedTimings += 1;
+    } else {
+      // Support plain arrays plus common log wrapper objects ({ entries / requests / items / data }).
+      const list = Array.isArray(parsed)
+        ? parsed
+        : isRecord(parsed)
+          ? Array.isArray(parsed.entries)
+            ? parsed.entries
+            : Array.isArray(parsed.requests)
+              ? parsed.requests
+              : Array.isArray(parsed.items)
+                ? parsed.items
+                : Array.isArray(parsed.data)
+                  ? parsed.data
+                  : isRecord(parsed.request) || 'url' in parsed || 'path' in parsed || 'status' in parsed
+                    ? [parsed]
+                    : null
+          : null;
 
-      const rawStatus =
-        typeof item.status === 'number' && Number.isFinite(item.status)
-          ? Math.trunc(item.status)
-          : 200;
-      const status = rawStatus < 0 ? 0 : rawStatus;
-      const sizeCheck = sanitizeNonNegNumber(item.sizeBytes ?? item.bytes, 0);
+      if (!list) {
+        throw new ReplayParseError(
+          'UNSUPPORTED_FORMAT',
+          'Expected HAR 1.2, JSON log array, NDJSON, or Nginx/Apache access log.',
+        );
+      }
 
-      const ts =
-        parseTimestampMs(item.timestampMs) ??
-        parseTimestampMs(item.timestamp) ??
-        parseTimestampMs(item.time);
+      format = 'json-log';
+      const limit = Math.min(list.length, MAX_REPLAY_ENTRIES);
+      if (list.length > MAX_REPLAY_ENTRIES) truncated = true;
 
-      const urlMeta = parseUrlMeta(item.path ?? item.url);
-
-      rawItems.push({
-        tsMs: ts,
-        method: sanitizeText(item.method, 'GET', 12).toUpperCase(),
-        path: urlMeta.path,
-        host: urlMeta.host,
-        httpScheme: urlMeta.httpScheme,
-        status,
-        durationMs: durCheck.value,
-        sizeBytes: sizeCheck.value,
-        malicious: Boolean(item.malicious) || status === 403,
-        isCacheHit: status === 304 || Boolean(item.cacheHit),
-        hasDnsTiming: false,
-        origIdx: i,
-      });
+      for (let i = 0; i < limit; i += 1) {
+        const item = list[i];
+        if (!isRecord(item)) {
+          skippedInvalid += 1;
+          continue;
+        }
+        const res = parseJsonLogItem(item, i);
+        if (res.clamped) clampedTimings += 1;
+        rawItems.push(res.raw);
+      }
     }
   } else {
-    throw new ReplayParseError(
-      'UNSUPPORTED_FORMAT',
-      'Expected a HAR 1.2 file ({ "log": { "entries": [...] } }) or a JSON access-log array.',
-    );
+    const ndjson = tryParseNdjson(cleanText);
+    if (ndjson) {
+      format = 'ndjson';
+      rawItems.push(...ndjson.items);
+      skippedInvalid = ndjson.skipped;
+      clampedTimings = ndjson.clamped;
+      truncated = ndjson.truncated;
+    } else {
+      const clf = tryParseAccessLogLines(cleanText);
+      if (clf) {
+        format = 'access-log';
+        rawItems.push(...clf.items);
+        skippedInvalid = clf.skipped;
+        truncated = clf.truncated;
+      } else {
+        throw new ReplayParseError(
+          'INVALID_JSON',
+          'File is not valid HAR 1.2, JSON log, NDJSON, or Nginx/Apache access log.',
+        );
+      }
+    }
   }
 
   if (rawItems.length === 0) {
@@ -356,16 +577,6 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
   }
   if (!Number.isFinite(baseTs)) baseTs = 0;
 
-  const hostCounts = new Map<string, number>();
-  for (const r of rawItems) {
-    if (r.host) hostCounts.set(r.host, (hostCounts.get(r.host) ?? 0) + 1);
-  }
-  const hostsByFreq = [...hostCounts.entries()].sort((a, b) => b[1] - a[1]);
-  const primaryHost = hostsByFreq[0]?.[0] ?? '';
-  const externalHosts = hostsByFreq
-    .slice(1, 7)
-    .map(([host]) => host);
-
   const normalized = rawItems.map((item) => ({
     ...item,
     offsetMs: hasTimestamps
@@ -375,6 +586,26 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
       : item.origIdx * 120,
   }));
   normalized.sort((a, b) => (a.offsetMs !== b.offsetMs ? a.offsetMs - b.offsetMs : a.origIdx - b.origIdx));
+
+  // Prefer HAR page title host, then first HTML document host, then most frequent host.
+  const hostCounts = new Map<string, number>();
+  let firstHtmlHost = '';
+  for (const r of normalized) {
+    if (r.host) {
+      hostCounts.set(r.host, (hostCounts.get(r.host) ?? 0) + 1);
+      if (!firstHtmlHost && r.isHtmlDoc) firstHtmlHost = r.host;
+    }
+  }
+  const hostsByFreq = [...hostCounts.entries()].sort((a, b) => b[1] - a[1]);
+  const primaryHost =
+    (pageHost && (hostCounts.has(pageHost) || hostsByFreq.length === 0) ? pageHost : '') ||
+    firstHtmlHost ||
+    hostsByFreq[0]?.[0] ||
+    '';
+  const externalHosts = hostsByFreq
+    .map(([host]) => host)
+    .filter((host) => host !== primaryHost)
+    .slice(0, 6);
 
   let ok = 0;
   let rateLimited = 0;
@@ -394,6 +625,7 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
   let httpsCount = 0;
   let dnsTimingCount = 0;
   let dynamicCount = 0;
+  let backendAppCount = 0;
   let longGapCount = 0;
   let totalBytes = 0;
   const durations: number[] = [];
@@ -404,7 +636,7 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
       longGapCount += 1;
     }
 
-    const isStaticAsset = STATIC_RE.test(item.path);
+    const isStaticAsset = STATIC_RE.test(item.path) || item.isStaticMime;
     const isAuthPath = AUTH_RE.test(item.path);
     const isPaymentPath = PAY_RE.test(item.path);
     const isRealtimePath = REALTIME_RE.test(item.path);
@@ -436,7 +668,12 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
     if (item.httpScheme === 'http') httpCount += 1;
     else if (item.httpScheme === 'https') httpsCount += 1;
     if (item.hasDnsTiming) dnsTimingCount += 1;
-    if (!isStaticAsset && !item.isCacheHit) dynamicCount += 1;
+    if (!isStaticAsset && !item.isCacheHit) {
+      dynamicCount += 1;
+      if (!isExternalHost && (!item.isHtmlDoc || isAuthPath || isPaymentPath || isRealtimePath || item.method !== 'GET')) {
+        backendAppCount += 1;
+      }
+    }
 
     totalBytes += item.sizeBytes;
     durations.push(item.durationMs);
@@ -470,14 +707,18 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
 
   const hasWaf = malicious > 0 || entries.some((e) => e.status === 403 || e.status === 401);
   const hasPlainHttp = httpCount > 0;
-  // Relative JSON logs without explicit http:// don't prove TLS is missing; only explicit https or auth-only relative paths set hasTls.
-  const hasTls = httpsCount > 0 && httpCount === 0 ? true : httpsCount === 0 && httpCount === 0 ? authCount > 0 : httpsCount > httpCount;
+  const hasTls =
+    httpsCount > 0 && httpCount === 0
+      ? true
+      : httpsCount === 0 && httpCount === 0
+        ? authCount > 0
+        : httpsCount > httpCount;
   const hasCdn = staticCount > 0 || cacheHits > 0;
   const hasCache = hasCdn || cacheHintCount > 0;
   const hasServer = realtimeCount > 0;
   const hasExternal = externalHosts.length > 0 || paymentCount > 0;
   const hasDns = primaryHost !== '' || dnsTimingCount > 0;
-  const hasDb = dynamicCount > 0 || (!hasCdn && !hasExternal);
+  const hasDb = backendAppCount > 0 || (!hasCdn && !hasExternal && dynamicCount > 0);
 
   const siteKind: ReplaySiteProfile['siteKind'] =
     univCount > 0
