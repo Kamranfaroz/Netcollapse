@@ -117,7 +117,7 @@ export function ReplayExtraChars({
         <g>
           {lbPos && (
             <path
-              d={`M${lbPos.x},${lbPos.y + 34} L${redirX},${redirY - 22}`}
+              d={`M${lbPos.x},${lbPos.y + 52} L${redirX},${redirY - 44}`}
               className="replay-redir-link"
               fill="none"
               pointerEvents="none"

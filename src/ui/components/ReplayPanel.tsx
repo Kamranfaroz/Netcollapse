@@ -12,6 +12,7 @@ import {
 } from '../../replay';
 import type { MetricSample, NodeMetricsSnapshot, VisualPacketEvent } from '../../sim';
 import { playUiAckSfx } from '../sfx';
+import { RangeSlider } from './Controls';
 import { ReplayExtraChars } from './ReplayExtraChars';
 import { StageCanvas } from './StageCanvas';
 
@@ -584,22 +585,17 @@ export function ReplayPanel({
               <span>{replay.stats.p95Ms.toFixed(0)} ms</span>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <div className="panel-row tabular" style={{ fontSize: 9.5, color: 'var(--dim)' }}>
-                <span>SCRUB</span>
-                <span>{(cursorMs / 1000).toFixed(1)}s / {(replay.durationMs / 1000).toFixed(1)}s</span>
-              </div>
-              <input
-                type="range"
-                className="hw-slider-input"
-                min={0}
-                max={replay.durationMs}
-                step={50}
-                value={Math.min(replay.durationMs, cursorMs)}
-                aria-label="Replay timeline scrubber"
-                onChange={(e) => seekTo(Number(e.target.value))}
-              />
-            </div>
+            <RangeSlider
+              label="SCRUB"
+              value={Math.min(replay.durationMs, cursorMs)}
+              min={0}
+              max={replay.durationMs}
+              step={50}
+              displayValue={`${(cursorMs / 1000).toFixed(1)}s / ${(replay.durationMs / 1000).toFixed(1)}s`}
+              accent="ac"
+              ariaLabel="Replay timeline scrubber"
+              onChange={seekTo}
+            />
 
             <div className="panel-row" style={{ gap: 4 }}>
               <button
