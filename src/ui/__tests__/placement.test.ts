@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NodeKind } from '../../sim';
-import { validateNodePlacement, type StagePoint } from '../placement';
+import { validateAttackerPlacement, validateNodePlacement, type StagePoint } from '../placement';
 
 function makeFullLayout(): {
   pos: Map<string, StagePoint>;
@@ -109,5 +109,24 @@ describe('validateNodePlacement', () => {
     expect(res.valid).toBe(false);
     const recheck = validateNodePlacement('api-6', 'api', res.suggestedPos, pos, kinds);
     expect(recheck.valid).toBe(true);
+  });
+});
+
+describe('validateAttackerPlacement', () => {
+  it('rejects backend placement for Password Stealer and recovers to public edge', () => {
+    const { pos, kinds } = makeFullLayout();
+    const res = validateAttackerPlacement('stealer', { x: 700, y: 200 }, pos, kinds);
+    expect(res.valid).toBe(false);
+    expect(res.reason).toContain('Password Stealer');
+    expect(res.suitablePlace).toContain('Public Edge');
+    expect(validateAttackerPlacement('stealer', res.suggestedPos, pos, kinds).valid).toBe(true);
+  });
+
+  it('rejects backend placement for Evil Botnet and recovers to public edge', () => {
+    const { pos, kinds } = makeFullLayout();
+    const res = validateAttackerPlacement('botnet', { x: 820, y: 120 }, pos, kinds);
+    expect(res.valid).toBe(false);
+    expect(res.reason).toContain('Evil Botnet');
+    expect(validateAttackerPlacement('botnet', res.suggestedPos, pos, kinds).valid).toBe(true);
   });
 });

@@ -3893,6 +3893,59 @@ body.reduced-motion * {
   animation: stealerBeamFlow 1.1s linear infinite;
 }
 
+.stealer-beam.is-invalid,
+.botnet-beam.is-invalid {
+  stroke: #ff2e4c;
+  stroke-width: 2.2;
+}
+
+.botnet-beam {
+  stroke: #f43f5e;
+  stroke-width: 1.9;
+  stroke-dasharray: 5 4;
+  animation: stealerBeamFlow 0.38s linear infinite;
+}
+
+.botnet-beam.is-blocked {
+  stroke: #c084fc;
+  stroke-dasharray: 4 5;
+  animation: stealerBeamFlow 1.1s linear infinite;
+}
+
+.custom-stealer-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(212, 154, 58, 0.25);
+}
+
+.custom-stealer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+
+.custom-stealer-head em {
+  font-style: normal;
+  color: var(--dim);
+}
+
+.custom-stealer-head em.is-on {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.custom-stealer-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 .stealer-body {
   transform-box: fill-box;
   transform-origin: center;

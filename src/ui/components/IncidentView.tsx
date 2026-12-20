@@ -565,6 +565,11 @@ export function IncidentView({
             phase !== 'complete' &&
             liveFaultEvents.some((ev) => ev.kind === 'credStuffing')
           }
+          ddosActive={
+            phase !== 'briefing' &&
+            phase !== 'complete' &&
+            liveFaultEvents.some((ev) => ev.kind === 'ddos')
+          }
           wafEnabled={Boolean(def.waf?.enabled)}
           pendingPacketsRef={pendingPacketsRef}
           isPlaying={isPlaying}

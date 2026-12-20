@@ -698,6 +698,9 @@ export function QuizMascotAgent({
   const prevModeRef = useRef<AppMode>(mode);
   const modeRef = useRef<AppMode>(mode);
   modeRef.current = mode;
+  const teachLineRef = useRef<string | undefined>(teachLine);
+  teachLineRef.current = teachLine;
+  const learnBoomCountRef = useRef(0);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const hasMovedRef = useRef(hasMoved);
@@ -1042,15 +1045,18 @@ export function QuizMascotAgent({
     return () => window.clearInterval(id);
   }, [paused, isDragging, controlsOpen, isHovered, quizActive, firingRpg, mode, portalHopTo]);
 
-  // Guided Tour (Learn Mode): cancel ambient skits/exits, only speak teaching lines at a calm pace.
+  // Guided Tour (Learn Mode): cancel ambient skits/exits, only speak teaching lines at a crisp pace.
   useEffect(() => {
-    if (mode !== 'learn') return;
+    if (mode !== 'learn') {
+      learnBoomCountRef.current = 0;
+      return;
+    }
     clearScheduled();
     const t = window.setTimeout(() => {
       setScene('auditor-idle');
       setGaze('quiz');
       if (teachLine) {
-        say(teachLine, 'auditor', undefined, 52);
+        say(teachLine, 'auditor', undefined, 34);
       }
       if (!teachTargetNodeId) {
         portalHopTo(defaultPos());
@@ -1321,19 +1327,22 @@ export function QuizMascotAgent({
     }
   };
 
-  const triggerFingerWag = (msg?: string) => {
+  const triggerFingerWag = (msg?: string, restoreTeach = false) => {
     setControlsOpen(false);
     setFingerWag(true);
     setGaze('squint');
     playMemeNoSfx();
-    if (modeRef.current !== 'learn') {
-      say(msg ?? pick(REFUSAL_LINES), 'auditor', 2600);
+    if (modeRef.current !== 'learn' || msg) {
+      say(msg ?? pick(REFUSAL_LINES), 'auditor', restoreTeach ? 1600 : 2600);
     }
     if (fingerTimerRef.current !== null) window.clearTimeout(fingerTimerRef.current);
     fingerTimerRef.current = window.setTimeout(() => {
       setFingerWag(false);
       setGaze('user');
-    }, 1400);
+      if (restoreTeach && modeRef.current === 'learn' && teachLineRef.current) {
+        say(teachLineRef.current, 'auditor', undefined, 34);
+      }
+    }, restoreTeach ? 1650 : 1400);
   };
 
   // BOOM: dramatic charge wind-up + oversized pixel RPG + huge explosion + screen shake!
@@ -1342,6 +1351,19 @@ export function QuizMascotAgent({
     if (!canBoom) {
       triggerFingerWag();
       return;
+    }
+    if (modeRef.current === 'learn') {
+      learnBoomCountRef.current += 1;
+      if (learnBoomCountRef.current < 3) {
+        triggerFingerWag(
+          learnBoomCountRef.current === 1
+            ? 'Class is in session. No RPGs.'
+            : 'Again?! Put the launcher down.',
+          true,
+        );
+        return;
+      }
+      learnBoomCountRef.current = 0;
     }
 
     const allTargets = Array.from(
@@ -1364,11 +1386,12 @@ export function QuizMascotAgent({
     setFiringRpg(true);
     setGaze('squint');
     playRpgChargeSfx();
-    const lockText = `Locking warhead on ${targetLabel}...`;
+    const lockText =
+      modeRef.current === 'learn'
+        ? 'Fine! You asked for it!'
+        : `Locking warhead on ${targetLabel}...`;
     const lockReadMs = Math.max(850, lockText.length * 26 + 260);
-    if (modeRef.current !== 'learn') {
-      say(lockText, 'auditor', lockReadMs + 800);
-    }
+    say(lockText, 'auditor', lockReadMs + 800);
 
     const detonate = (tx: number, ty: number) => {
       setRocketState(null);
@@ -1399,6 +1422,9 @@ export function QuizMascotAgent({
         setBoomFx(null);
         rpgBusyRef.current = false;
         setGaze('user');
+        if (modeRef.current === 'learn' && teachLineRef.current) {
+          say(teachLineRef.current, 'auditor', undefined, 34);
+        }
       }, 680);
     };
 

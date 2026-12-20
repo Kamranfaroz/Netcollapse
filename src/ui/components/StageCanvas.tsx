@@ -6,11 +6,13 @@ import {
   STAGE_MIN_X,
   STAGE_MIN_Y,
   STAGE_ZONES,
+  validateAttackerPlacement,
   validateNodePlacement,
   type StagePoint,
 } from '../placement';
 import { playInvalidPlacementSfx } from '../sfx';
 import { computeNodeVisualState } from '../stress';
+import { BotnetCharacter } from './BotnetCharacter';
 import { RangeSlider } from './Controls';
 import { NodeCharacter } from './NodeCharacter';
 import { StealerCharacter } from './StealerCharacter';
@@ -94,7 +96,11 @@ export interface StageCanvasProps {
   highlightNodeId?: string | null;
   /** Render the Password Stealer villain when a credential-stuffing wave is live. */
   credStuffingActive?: boolean;
-  /** Whether WAF defence is currently active (determines if Stealer is blocked). */
+  /** Optional target node ID selected for the active Password Stealer wave. */
+  stealerTargetId?: string | null;
+  /** Render the Evil Botnet drone when a DDoS flood is live. */
+  ddosActive?: boolean;
+  /** Whether WAF defence is currently active (determines if Stealer / Botnet are blocked). */
   wafEnabled?: boolean;
   /** Mutable packet queue drained smoothly by the stage's rAF loop. */
   pendingPacketsRef: React.MutableRefObject<VisualPacketEvent[]>;
@@ -123,6 +129,8 @@ export function StageCanvas({
   incidentCallouts,
   highlightNodeId = null,
   credStuffingActive = false,
+  stealerTargetId = null,
+  ddosActive = false,
   wafEnabled = false,
   pendingPacketsRef,
   isPlaying,
@@ -407,16 +415,26 @@ export function StageCanvas({
       ds.lastPos = clamped;
       setCustomPositions((prev) => ({ ...prev, [ds.nodeId]: clamped }));
 
-      const kind = nodeKindsRef.current.get(ds.nodeId);
-      if (kind) {
-        const check = validateNodePlacement(
+      if (ds.nodeId === 'stealer' || ds.nodeId === 'botnet') {
+        const check = validateAttackerPlacement(
           ds.nodeId,
-          kind,
           clamped,
           layoutRef.current.pos,
           nodeKindsRef.current,
         );
         setInvalidNodeId(check.valid ? null : ds.nodeId);
+      } else {
+        const kind = nodeKindsRef.current.get(ds.nodeId);
+        if (kind) {
+          const check = validateNodePlacement(
+            ds.nodeId,
+            kind,
+            clamped,
+            layoutRef.current.pos,
+            nodeKindsRef.current,
+          );
+          setInvalidNodeId(check.valid ? null : ds.nodeId);
+        }
       }
     };
 
@@ -430,15 +448,15 @@ export function StageCanvas({
       if (!didMove) return;
 
       setIsDraggingNode(false);
-      const kind = nodeKindsRef.current.get(nodeId);
-      if (kind) {
-        const check = validateNodePlacement(
-          nodeId,
-          kind,
-          dropPos,
-          layoutRef.current.pos,
-          nodeKindsRef.current,
-        );
+      const isAttacker = nodeId === 'stealer' || nodeId === 'botnet';
+      const kind = isAttacker ? undefined : nodeKindsRef.current.get(nodeId);
+      const check = isAttacker
+        ? validateAttackerPlacement(nodeId, dropPos, layoutRef.current.pos, nodeKindsRef.current)
+        : kind
+          ? validateNodePlacement(nodeId, kind, dropPos, layoutRef.current.pos, nodeKindsRef.current)
+          : null;
+
+      if (check) {
         if (!check.valid) {
           playInvalidPlacementSfx();
           setRattleState((prev) => ({ id: nodeId, nonce: prev.nonce + 1 }));
@@ -451,7 +469,14 @@ export function StageCanvas({
 
           glideNodeTo(nodeId, dropPos, check.suggestedPos);
 
-          const label = nodeId === 'source' ? 'SOURCE' : (nodeMapRef.current.get(nodeId)?.label ?? nodeId).toUpperCase();
+          const label =
+            nodeId === 'stealer'
+              ? 'PASSWORD STEALER'
+              : nodeId === 'botnet'
+                ? 'EVIL BOTNET'
+                : nodeId === 'source'
+                  ? 'SOURCE'
+                  : (nodeMapRef.current.get(nodeId)?.label ?? nodeId).toUpperCase();
           setPlacementToast({
             nodeLabel: label,
             reason: check.reason ?? 'Invalid placement for this tier.',
@@ -898,12 +923,12 @@ export function StageCanvas({
           );
         })}
 
-        {/* Password Stealer villain sprite during credential-stuffing waves */}
-        {credStuffingActive && (() => {
+        {/* Evil Botnet drone sprite during DDoS flood waves */}
+        {ddosActive && (() => {
           const sourcePos = layout.pos.get('source');
           if (!sourcePos) return null;
           const wafPos = layout.pos.get('waf');
-          const tlsPos = layout.pos.get('tls');
+          const dnsPos = layout.pos.get('dns');
           const blocked = Boolean(wafEnabled && wafPos);
           const fallbackNode =
             sample.nodes.find((n) => n.id === 'lb') ??
@@ -913,16 +938,66 @@ export function StageCanvas({
           const targetPos =
             blocked && wafPos
               ? wafPos
-              : tlsPos ?? wafPos ?? fallbackPos;
+              : dnsPos ?? wafPos ?? fallbackPos;
           if (!targetPos) return null;
           const targetLabel =
             blocked && wafPos
               ? 'WAF'
-              : tlsPos
-                ? (nodeMap.get('tls')?.label ?? 'TLS')
+              : dnsPos
+                ? 'DNS'
                 : wafPos
                   ? 'WAF'
                   : (fallbackNode?.label ?? 'API');
+          const bx = Math.max(78, Math.min(280, (sourcePos.x + (dnsPos?.x ?? wafPos?.x ?? sourcePos.x + 110)) * 0.5));
+          const by = sourcePos.y < 170 ? Math.min(350, sourcePos.y + 124) : Math.max(76, sourcePos.y - 122);
+          const botnetPos = customPositions.botnet ?? { x: bx, y: by };
+          return (
+            <BotnetCharacter
+              x={botnetPos.x}
+              y={botnetPos.y}
+              targetX={targetPos.x}
+              targetY={targetPos.y}
+              targetLabel={targetLabel}
+              blocked={blocked}
+              showBubbles={showBubbles}
+              reducedMotion={reducedMotion}
+              draggable
+              onBodyPointerDown={(e) => startNodeDrag('botnet', e, botnetPos)}
+              onBodyClick={() => !suppressClickRef.current}
+              rattleNonce={rattleState.id === 'botnet' ? rattleState.nonce : 0}
+              isInvalidPlacement={invalidNodeId === 'botnet' || rejectedNodeId === 'botnet'}
+            />
+          );
+        })()}
+
+        {/* Password Stealer villain sprite during credential-stuffing waves */}
+        {credStuffingActive && (() => {
+          const sourcePos = layout.pos.get('source');
+          if (!sourcePos) return null;
+          const wafPos = layout.pos.get('waf');
+          const tlsPos = layout.pos.get('tls');
+          const explicitTargetPos = stealerTargetId ? layout.pos.get(stealerTargetId) : undefined;
+          const blocked = Boolean(wafEnabled && wafPos);
+          const fallbackNode =
+            sample.nodes.find((n) => n.id === 'lb') ??
+            sample.nodes.find((n) => n.kind === 'api') ??
+            sample.nodes[0];
+          const fallbackPos = fallbackNode ? layout.pos.get(fallbackNode.id) : undefined;
+          const targetPos =
+            blocked && wafPos
+              ? wafPos
+              : explicitTargetPos ?? tlsPos ?? wafPos ?? fallbackPos;
+          if (!targetPos) return null;
+          const targetLabel =
+            blocked && wafPos
+              ? 'WAF'
+              : stealerTargetId && explicitTargetPos
+                ? (nodeMap.get(stealerTargetId)?.label ?? stealerTargetId)
+                : tlsPos
+                  ? (nodeMap.get('tls')?.label ?? 'TLS')
+                  : wafPos
+                    ? 'WAF'
+                    : (fallbackNode?.label ?? 'API');
           const sx = Math.max(78, Math.min(280, (sourcePos.x + (wafPos?.x ?? sourcePos.x + 110)) * 0.5));
           const sy = sourcePos.y > 260 ? Math.max(76, sourcePos.y - 120) : Math.min(350, sourcePos.y + 124);
           const stealerPos = customPositions.stealer ?? { x: sx, y: sy };
@@ -939,6 +1014,8 @@ export function StageCanvas({
               draggable
               onBodyPointerDown={(e) => startNodeDrag('stealer', e, stealerPos)}
               onBodyClick={() => !suppressClickRef.current}
+              rattleNonce={rattleState.id === 'stealer' ? rattleState.nonce : 0}
+              isInvalidPlacement={invalidNodeId === 'stealer' || rejectedNodeId === 'stealer'}
             />
           );
         })()}

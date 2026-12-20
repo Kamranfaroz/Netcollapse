@@ -13,6 +13,8 @@ export interface StealerCharacterProps {
   draggable?: boolean;
   onBodyPointerDown?: (e: React.PointerEvent<SVGGElement>) => void;
   onBodyClick?: () => boolean;
+  rattleNonce?: number;
+  isInvalidPlacement?: boolean;
 }
 
 const SCALE = 2.6;
@@ -29,6 +31,8 @@ export function StealerCharacter({
   draggable = false,
   onBodyPointerDown,
   onBodyClick,
+  rattleNonce = 0,
+  isInvalidPlacement = false,
 }: StealerCharacterProps) {
   const [tapBurst, setTapBurst] = useState(0);
   const bodyRef = useRef<SVGGElement | null>(null);
@@ -59,8 +63,23 @@ export function StealerCharacter({
     );
   }, [tapBurst, reducedMotion]);
 
+  useEffect(() => {
+    if (rattleNonce === 0 || reducedMotion || !bodyRef.current) return;
+    bodyRef.current.animate(
+      [
+        { transform: 'translateX(0px)' },
+        { transform: 'translateX(-6px)' },
+        { transform: 'translateX(6px)' },
+        { transform: 'translateX(-4px)' },
+        { transform: 'translateX(4px)' },
+        { transform: 'translateX(0px)' },
+      ],
+      { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+  }, [rattleNonce, reducedMotion]);
+
   const beamPath = `M${sx.toFixed(1)},${sy.toFixed(1)} L${ex.toFixed(1)},${ey.toFixed(1)}`;
-  const beamColor = blocked ? '#c084fc' : '#ff2e4c';
+  const beamColor = isInvalidPlacement ? '#ff2e4c' : blocked ? '#c084fc' : '#ff2e4c';
 
   return (
     <g className="stealer-group stealer-entry" aria-label={`Password Stealer villain — ${statusTag}`}>
@@ -75,7 +94,7 @@ export function StealerCharacter({
         />
         <path
           d={beamPath}
-          className={`stealer-beam ${blocked ? 'is-blocked' : ''}`}
+          className={`stealer-beam ${blocked ? 'is-blocked' : ''} ${isInvalidPlacement ? 'is-invalid' : ''}`}
           fill="none"
         />
 

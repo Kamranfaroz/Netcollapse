@@ -100,10 +100,10 @@ const BASE_STEPS: Record<
 > = {
   source: {
     title: 'Traffic Source',
-    role: 'Client Origin',
+    role: 'Innocent Users',
     howItWorks:
-      'Every request starts here — real users, retry loops, bot floods, and password stealers. Source shows live RPS and flags when bots or retries drive excess load.',
-    mascotLine: 'Everything good and bad starts right here at Source.',
+      'Represents normal, legitimate users opening your app. Malicious traffic does not come from here — Evil Botnet (DDoS) and Password Stealer appear as separate attacker characters at the public edge.',
+    mascotLine: 'Source is innocent users. Bad bots spawn separately.',
     demoLabel: 'Send Bot Burst',
     demoKind: 'bots',
   },

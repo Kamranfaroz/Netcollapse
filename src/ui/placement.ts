@@ -332,3 +332,67 @@ export function validateNodePlacement(
     suggestedPos,
   };
 }
+
+export function validateAttackerPlacement(
+  attacker: 'stealer' | 'botnet',
+  candidate: StagePoint,
+  allPositions: ReadonlyMap<string, StagePoint>,
+  nodeKinds: ReadonlyMap<string, NodeKind>,
+): PlacementValidation {
+  const clamped = clampStage(candidate);
+  const internalKinds = new Set<NodeKind>(['lb', 'api', 'cache', 'db', 'server', 'external']);
+  let earliestInternalX = Infinity;
+  for (const [id, pt] of allPositions.entries()) {
+    const kind = nodeKinds.get(id);
+    if (kind && internalKinds.has(kind)) {
+      earliestInternalX = Math.min(earliestInternalX, pt.x);
+    }
+  }
+  const maxX = clamp(
+    Number.isFinite(earliestInternalX) ? earliestInternalX - 44 : 360,
+    160,
+    390,
+  );
+  const minX = STAGE_MIN_X + 20;
+
+  const isTooClose = (pt: StagePoint): boolean => {
+    for (const other of allPositions.values()) {
+      if (Math.hypot(pt.x - other.x, pt.y - other.y) < 56) return true;
+    }
+    return false;
+  };
+
+  const zoneViolation = clamped.x > maxX;
+  const overlapViolation = isTooClose(clamped);
+  if (!zoneViolation && !overlapViolation) {
+    return { valid: true, suggestedPos: clamped };
+  }
+
+  const suitablePlace = 'Zone 01 · Public Edge (left of LB / APIs, clear of nodes)';
+  const reason = zoneViolation
+    ? attacker === 'stealer'
+      ? 'Password Stealer is an external attacker — he cannot teleport inside your private backend; he must hit the public edge first.'
+      : 'Evil Botnet floods from the public internet — it cannot spawn inside your private backend.'
+    : 'Too close to an infrastructure node — keep the attacker in open space at the public edge.';
+
+  const src = allPositions.get('source');
+  const preferredYs =
+    attacker === 'stealer'
+      ? [clamp((src?.y ?? 215) + 124, STAGE_MIN_Y, STAGE_MAX_Y), 344, 86, 148, 286]
+      : [clamp((src?.y ?? 215) - 122, STAGE_MIN_Y, STAGE_MAX_Y), 84, 344, 144, 288];
+  const baseX = clamp(clamped.x, minX, maxX);
+  const candidateXs = [baseX, src ? clamp(src.x + 58, minX, maxX) : 140, 110, 180, 240, maxX];
+
+  let suggestedPos: StagePoint = { x: clamp(140, minX, maxX), y: preferredYs[0] ?? 88 };
+  outer: for (const py of preferredYs) {
+    for (const px of candidateXs) {
+      const test: StagePoint = { x: clamp(px, minX, maxX), y: clamp(py, STAGE_MIN_Y, STAGE_MAX_Y) };
+      if (!isTooClose(test)) {
+        suggestedPos = test;
+        break outer;
+      }
+    }
+  }
+
+  return { valid: false, reason, suitablePlace, suggestedPos };
+}

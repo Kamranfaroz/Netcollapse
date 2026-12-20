@@ -17,10 +17,12 @@ export interface ChaosPanelProps {
   hasDb: boolean;
   hasServer?: boolean;
   hasExternal: boolean;
+  hasWafOn?: boolean;
+  hasRlOn?: boolean;
   onToggleNode?: (kind: Exclude<NodeKind, 'source' | 'api'>) => void;
   onAddApiNode?: () => void;
   onInjectDdos: () => void;
-  onInjectCredStuffing?: () => void;
+  onInjectCredStuffing?: (targetNodeId?: string) => void;
   onInjectRetryStorm: () => void;
   onInjectLatencySpike: (nodeId: string, factor: number) => void;
   onInjectCrashApi: () => void;
@@ -43,6 +45,8 @@ export function ChaosPanel({
   hasDb,
   hasServer = false,
   hasExternal,
+  hasWafOn = false,
+  hasRlOn = false,
   onToggleNode,
   onAddApiNode,
   onInjectDdos,
@@ -156,6 +160,40 @@ export function ChaosPanel({
               <span>{hasExternal ? 'ON' : 'OFF'}</span>
             </button>
           </div>
+          {onInjectCredStuffing && (
+            <div className="custom-stealer-strip">
+              <div className="custom-stealer-head">
+                <span>STEALER TARGET</span>
+                <span className="tabular">
+                  DEF:{' '}
+                  <em className={hasWafOn ? 'is-on' : ''}>WAF</em> ·{' '}
+                  <em className={hasTls ? 'is-on' : ''}>TLS</em> ·{' '}
+                  <em className={hasRlOn ? 'is-on' : ''}>RL</em>
+                </span>
+              </div>
+              <div className="custom-stealer-targets">
+                {[
+                  { id: 'tls', label: 'TLS', show: hasTls },
+                  { id: 'waf', label: 'WAF', show: hasWaf },
+                  { id: 'api-1', label: 'API-1', show: apiCount > 0 },
+                  { id: 'server', label: 'SRV', show: hasServer },
+                  { id: 'db', label: 'DB', show: hasDb },
+                ]
+                  .filter((t) => t.show)
+                  .map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className="sys-btn danger"
+                      style={{ height: 22, padding: '0 6px', fontSize: 9 }}
+                      onClick={() => fire(`cred-${t.id}`, () => onInjectCredStuffing(t.id))}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -190,7 +228,23 @@ export function ChaosPanel({
           onClick={() => fire('ddos', onInjectDdos)}
         >
           <span className="chaos-btn-left">
-            <span className="chaos-dot" aria-hidden="true" />
+            <svg
+              viewBox="0 0 12 12"
+              width={13}
+              height={13}
+              shapeRendering="crispEdges"
+              aria-hidden="true"
+              style={{ flexShrink: 0 }}
+            >
+              <rect x={2} y={0} width={1.5} height={2.5} fill="#f43f5e" />
+              <rect x={8.5} y={0} width={1.5} height={2.5} fill="#f43f5e" />
+              <rect x={2} y={2.5} width={8} height={6} fill="#361322" />
+              <rect x={3} y={4} width={6} height={3} fill="#0b0710" />
+              <rect x={4} y={4.8} width={1.5} height={1.4} fill="#f472b6" />
+              <rect x={6.5} y={4.8} width={1.5} height={1.4} fill="#f472b6" />
+              <rect x={3} y={8.5} width={2} height={2} fill="#6e1d3b" />
+              <rect x={7} y={8.5} width={2} height={2} fill="#6e1d3b" />
+            </svg>
             <span>DDoS Bot Flood</span>
           </span>
           <span className="mag">+250 rps</span>

@@ -429,7 +429,10 @@ export function App() {
   const teachSteps = useMemo(() => getTeachStepsForPreset(preset), [preset]);
   const teachScenarioLabel = useMemo(() => getTeachScenarioLabel(preset), [preset]);
   const activeTeachStep = teachSteps[learnStepIdx] ?? teachSteps[0]!;
-  const hasCredStuffing = snapshot.faults.some((f) => f.kind === 'cred-stuffing');
+  const hasDdos = snapshot.faults.some((f) => f.kind === 'ddos');
+  const stealerFault = snapshot.faults.find((f) => f.kind === 'cred-stuffing');
+  const hasCredStuffing = Boolean(stealerFault);
+  const stealerTargetId = stealerFault?.nodeId ?? null;
   const systemTier = computeSystemTier(snapshot.latest.nodes, baselineP95Ms);
 
   // Pick the highest-priority stressed/crashed node for live mascot reactions.
@@ -504,6 +507,8 @@ export function App() {
               hasDb={nodeIds.has('db')}
               hasServer={nodeIds.has('server')}
               hasExternal={nodeIds.has('external')}
+              hasWafOn={Boolean(snapshot.defences.waf?.enabled)}
+              hasRlOn={Boolean(snapshot.defences.rateLimiter?.enabled)}
               onToggleNode={handleToggleCustomNode}
               onAddApiNode={handleAddApiNode}
               onInjectDdos={() => {
@@ -511,8 +516,8 @@ export function App() {
                 playSimEventSfx('chaos');
                 syncNow();
               }}
-              onInjectCredStuffing={() => {
-                engineRef.current.injectCredentialStuffing(180, 12);
+              onInjectCredStuffing={(targetNodeId) => {
+                engineRef.current.injectCredentialStuffing(180, 12, targetNodeId);
                 playStealerAlertSfx();
                 syncNow();
               }}
@@ -590,6 +595,8 @@ export function App() {
               cacheCoalescing={Boolean(snapshot.defences.cacheCoalescing)}
               highlightNodeId={mode === 'learn' ? activeTeachStep.nodeId : null}
               credStuffingActive={hasCredStuffing}
+              stealerTargetId={stealerTargetId}
+              ddosActive={hasDdos}
               wafEnabled={Boolean(snapshot.defences.waf?.enabled)}
               pendingPacketsRef={pendingPacketsRef}
               isPlaying={isPlaying}
