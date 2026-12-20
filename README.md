@@ -1,107 +1,133 @@
-# NetCollapse
+<div align="center">
+  <img src="docs/assets/hero-banner.png" alt="NetCollapse — Discrete-event distributed systems simulator with 16-bit pixel machines" width="100%" />
+</div>
 
-**Watch a distributed web app bend, sweat, crash, and recover — powered by a real discrete-event queueing engine running 100% offline in your browser.**
-
-**Code Olympics Winter Championship 2026 · Lane: Freestyle**
+<p align="center">
+  <strong>Code Olympics Winter Championship 2026 &nbsp;&middot;&nbsp; Lane: Freestyle</strong>
+  <br />
+  <a href="#quick-start">Quick Start</a> &nbsp;&middot;&nbsp;
+  <a href="#live-views">Live Views</a> &nbsp;&middot;&nbsp;
+  <a href="#five-modes">Modes</a> &nbsp;&middot;&nbsp;
+  <a href="#the-16-bit-cast">Cast</a> &nbsp;&middot;&nbsp;
+  <a href="#the-global-auditor-mascot">Mascot</a> &nbsp;&middot;&nbsp;
+  <a href="#measured-test-results">Benchmarks</a> &nbsp;&middot;&nbsp;
+  <a href="#architecture-and-limits">Architecture</a>
+</p>
 
 ---
 
-## Why I Built This
+## Why It Exists
 
-Most system-design diagrams are static boxes with arrows. Most outage demos are either random animations or dry spreadsheets that never let you *feel* what happens when a database stalls or a botnet hits at midnight.
+Most system-design diagrams are static boxes with arrows. Most outage demos are either random animations or dry spreadsheets that never let you feel what happens when a database stalls or a botnet hits at midnight.
 
-**NetCollapse** turns a real web stack into a cast of tiny 16-bit pixel characters wired directly to a deterministic queueing simulator (`src/sim/`). Every sweat drop, warning color, tremor, circuit-breaker gate, speech bubble, and chiptune sound effect comes straight from live simulation math — no fake timers, no scripted quiz outcomes, no backend, no CDNs, and no external fonts.
+**NetCollapse** turns a real web stack into a cast of 16-bit pixel machines wired directly to a deterministic discrete-event queueing engine (`src/sim/`). Every sweat drop, warning color, tremor, circuit-breaker gate, speech bubble, and procedural chiptune cue comes straight from live simulation telemetry — no fake timers, no scripted quiz outcomes, no backend, no CDNs, and no external fonts.
 
 ---
 
 ## Quick Start
 
-Requires **Node.js >= 20** (tested on Node 24; see `.nvmrc`).
+**Prerequisite:** **Node.js >= 20** (includes `npm`; tested on Node 24, see `.nvmrc`).
+
+**Stack:** React 18.3 &middot; TypeScript 5.8 (strict) &middot; Vite 6.2 &middot; Vitest 3.0 — installed automatically by `npm install` (runtime dependencies are strictly `react` and `react-dom`).
 
 ```bash
 npm install
-npm run dev      # Start locally (fully offline)
+npm run dev       # Start locally (100% offline)
 ```
 
-Verify everything with one check:
+Verify the full project from a clean checkout:
 
 ```bash
 npm run typecheck
-npm test         # 15 test files, 61 tests
-npm run build    # Outputs static dist/ (base: './')
+npm test          # 15 test files, 61 tests
+npm run build     # Outputs static dist/ (base: './')
 ```
 
 ---
 
-## Five Modes (via the top-left Modes menu)
+## Live Views
 
-1. **Sandbox Lab**
-   Pick from 5 ready-made web architectures and break them however you like:
-   - `E-Commerce Checkout` (8 nodes — DNS, WAF, LB, 2 APIs, Cache, DB, Payment)
-   - `Messaging App` (9 nodes — adds TLS Crypto & Msg Broker)
-   - `University Portal` (8 nodes — Auth TLS & Reg Server)
-   - `Payment Gateway` (4 nodes — direct 3rd-party dependency)
-   - `Read-Heavy Catalog` (4 nodes — cache-first single API)
+**Sandbox Lab** — live packets streaming across E-Commerce Checkout during an active `DB Latency Spike x25 / 12s`, with individual API worker-load bars, live sparklines, and timeline logging:
 
-   Inject live faults (**DDoS Bot Flood**, **Password Stealer**, **Retry Storm**, **DB/Payment Latency Spike**, **Crash API Node**, **Expire Hot Cache**), toggle real defences (**Rate Limiter**, **WAF**, **DB/Payment Circuit Breakers**, **Auto-Scaler**, **Singleflight Cache Coalescing**, **Client Retry Policy**), click any node to inspect live numbers (`workers`, `queue`, `p95`, `error rate`, `503 drops`) or tune/slow/boost/fix/crash it on the spot.
+<p align="center">
+  <img src="docs/assets/preview-sandbox.png" alt="NetCollapse Sandbox Lab running E-Commerce Checkout with live DB latency spike, packets, worker LED bars, and telemetry sparklines" width="100%" />
+</p>
 
-2. **Custom Architect**
-   Build your own stack (`+`/`−` DNS, WAF, TLS, LB, up to 6 APIs, Cache, Server, DB, Payment), drag nodes around the stage, and target the **Password Stealer** at any specific tier with a live `WAF · TLS · RL` defence readout.
-   - Dragging a node into an invalid tier (like putting the Database in front of the APIs, or dropping an attacker inside the private backend) rattles it red, glides it back to a safe spot, and pops up a plain-English reason explaining where it belongs.
-   - Leaving or resetting with unsaved edits asks for confirmation so you never lose your layout by mistake.
+**Traffic Replay** — read-only playback of the bundled `messaging-cdn-trace.har` trace showing auto-inferred topology, `CDN EDGE` cache hits, `REDIRECT` hops, `MSG BROKER`, `AUTH TLS`, a blocked `STEALER`, and the synced request log dock:
 
-3. **Guided Tour (`Learn`)**
-   Switch between any of the 5 scenarios and follow the Auditor mascot across each part of that app. It explains in simple words what each piece does (`DNS`, `WAF`, `Auth TLS`, `LB`, `API`, `Cache`, `Server`, `DB`, `External`), why **Source** is innocent users while attackers arrive separately, how **Password Stealer** threatens privacy when Auth TLS is missing, and lets you try safe live demos (`Send Bot Burst`, `Password Stealer`, `Scale to 4 Pods`, `Expire Cache`, `Slow DB/API`).
-
-4. **Incident Commander**
-   Handle **6 realistic outage scenarios**. Each run pauses automatically when a real metric trigger fires, asks you to pick an **Immediate Fix** and a **Permanent Fix**, plays out your choices live, and grades you with a **3-Timeline Comparison** (*Do-Nothing* vs. *Your Run* vs. *Day-0 Hardened*) plus deterministic **Markdown** and **JSON** post-mortem exports.
-   - Exit-confirmation dialogs protect active quizzes from accidental `Reset`, scenario switches, mode changes, logo clicks, or tab closes.
-
-5. **Traffic Replay (Read-Only)**
-   Drop an exported trace (up to `10 MB` / `50,000` entries) or try the **3 bundled examples** (`checkout-outage.har`, `flash-sale-access-log.json`, `messaging-cdn-trace.har`):
-   - Supports **HAR 1.2**, **JSON arrays/wrappers/single structured app logs** (mapping `level: "error"` / `"warn"` cleanly), **NDJSON/JSONL**, **CSV**, **Nginx/Apache access logs**, and **timestamped plain-text logs** (with UTF-8 BOM stripping and UTC normalization).
-   - **No fake results:** unrelated business JSON (like product orders, project lists, or schema catalogs) is rejected with a clear `UNSUPPORTED_FORMAT` error instead of showing bogus `200 OK` requests.
-   - Automatically builds the website's matching topology from the trace (preferring HAR `page` host over CDN frequency, catching extensionless CSS/JS via `mimeType`, flagging unencrypted `http://`, and separating `2xx`, `3xx`, `4xx`, `429`, `5xx`, and timeouts).
-   - Includes a timeline scrubber, `1× / 2× / 4× / 8×` playback, read-only node inspection (no dragging or editing), and accurate replay-only characters (`CDN Edge` and `Redirect`).
+<p align="center">
+  <img src="docs/assets/preview-replay.png" alt="NetCollapse Traffic Replay playing messaging-cdn-trace.har with CDN Edge, Redirect, Msg Broker, Auth TLS, and WAF-blocked Stealer" width="100%" />
+</p>
 
 ---
 
-## Meet the Cast & Mascot Features
+## Five Modes
 
-### Infrastructure & Threat Characters (16-bit Pixel Art)
-Each part has its own color palette, idle/hover/tap animations, and punchy procedural Web Audio sound effect:
-- **10 Hardware Nodes:** `Source` (innocent users & client retries), `DNS`, `WAF`, `Auth TLS / Encryption` (lock), `Load Balancer`, `API` (with exact live worker-load side bar), `Cache`, `Database`, `Server / Broker`, and `External (3rd Party)`.
-- **Honest stress states:** nodes shift smoothly from nominal → amber `WARN` (sweat drops + tremor) → blazing red `CRIT` → `CRASH 503`. When `WAF`, `Auth TLS`, or `Cache` crashes, their protection visuals immediately drop too — no pretending a dead lock or firewall still shields you.
-- **Password Stealer (villain):** hooded dark-plum attacker with a skeleton key.
-  - **No Auth TLS & no WAF:** crimson beam — reads plaintext passwords (`READING · <TARGET>`).
-  - **Auth TLS up, WAF off:** cyan beam with moving locked packets hitting the padlock — encryption blocks *reading*, **not** the flood (`NO READ · SPRAYING`, `"Can't read, still flooding!"`).
-  - **WAF active:** violet beam halted at the firewall (`BLOCKED BY WAF`, rattled eyes).
-  - Draggable in live modes, with edge-only placement validation.
-- **Evil Botnet (DDoS drone):** crimson-horned evil twin of innocent `Source`, spawning separately during DDoS floods or `429` bursts — never blamed on innocent `Source`.
-- **Replay-Only Characters:** `CDN Edge` (static assets & `304`/cache hits) and `Redirect` (`3xx` chains), shown strictly when the trace actually contains them.
+Switch modes from the top-left Modes menu.
 
-### The Global Auditor Mascot
-A 3D-layered pixel supervisor who roams across every mode without getting in your way:
-- **Cursor-tracking 3D tilt** with 8 distinct entrance/exit styles (`warp`, `drop`, `peek`, and a few weirder ones).
-- **Portal hopping & auto-dodge:** teleports cleanly instead of sliding across nodes, and hops away from inspectors, quiz modals, docks, and replay logs. Fully draggable, with a soft grounded shadow.
-- **Controls on tap:** click him to reveal `❚❚ Pause / ▶ Play`, `BOOM`, and `↻` (reset corner). Pausing locks his position right where you put him.
-- **BOOM RPG launcher:** fires an oversized pixel rocket that shakes the stage and crashes a live node in Sandbox/Custom. He's less cooperative in stricter modes — though in Guided Tour, pushing your luck might eventually pay off.
-- **Live situational reactions:** reacts to node warnings/crashes, Password Stealer attacks (noting missing/crashed Auth TLS vs. active TLS vs. WAF blocks), Evil Botnet floods, and WAF toggles — with pixel-voice blips (`BUB`/`FX`/`SFX` toggles in the top right).
-- **Uninvited visitors:** keep watching while you play — the Auditor isn't always alone, and he's quick to silence anyone who talks out of turn. Everything that drops in can be hovered, tapped, or dragged.
-
-### Console Polish
-- **Flat obsidian-graphite UI** with zero-radius hairline framing, themed scrollbars, animated mode & preset dropdowns, and custom inline colored SVG icons.
-- **Machined reticle custom cursor** (fine pointers only, frame-rate independent, snaps on re-entry, hides over text inputs/touch/blur).
-- **Keyboard shortcuts:** `Space` Play/Pause · `.` Step `+0.5s` · `R` Reset (asks before resetting dirty Custom mode).
-- **Accessibility & responsiveness:** respects `prefers-reduced-motion` + manual `FX` toggle, hides stray text carets on non-editable controls, inline offline SVG favicon, and fits cleanly at `1024px+`.
+| Mode | Purpose | Highlights |
+| :--- | :--- | :--- |
+| **Sandbox Lab** | Free-form stress & chaos lab | 5 architectures (`E-Commerce Checkout`, `Messaging App`, `University Portal`, `Payment Gateway`, `Read-Heavy Catalog`), 7 fault injectors, 6 real defences, click-to-inspect live metrics (`workers`, `queue`, `p95`, `error rate`, `503 drops`), per-node slow/boost/fix/crash controls. |
+| **Custom Architect** | Build and arrange your own stack | Add/remove `DNS`, `WAF`, `TLS`, `LB`, up to 6 `API` nodes, `Cache`, `Server`, `DB`, and `Payment`. Drag nodes or target attackers freely — invalid tier placement rattles red, glides back to a safe spot, and explains why. Exit confirmation guards unsaved edits. |
+| **Guided Tour (`Learn`)** | Interactive walkthrough | Scenario-aware tour across all 5 apps where the Auditor visits each part, explains its role (including innocent `Source` vs. attackers and plaintext privacy risk), and offers safe live demos (`Send Bot Burst`, `Password Stealer`, `Scale to 4 Pods`, `Expire Cache`, `Slow DB/API`). |
+| **Incident Commander** | Scored outage response drills | 6 outage scenarios that pause on real metric triggers for an **Immediate Fix** and **Permanent Fix**, play out your choices live, and grade against **Do-Nothing** and **Day-0 Hardened** shadow runs. Exports deterministic Markdown and JSON post-mortems. Exit guards protect active runs. |
+| **Traffic Replay** | Read-only trace forensics | Drop any trace up to `10 MB` / `50,000` entries or pick 3 bundled samples (`checkout-outage.har`, `flash-sale-access-log.json`, `messaging-cdn-trace.har`). Timeline scrubber, `1x / 2x / 4x / 8x` playback, read-only inspection, and inferred topology with zero editing. |
 
 ---
 
-## Proof It's Real (Measured Test Results)
+## The 16-Bit Cast
 
-Run `npm test` to reproduce every number below locally (**15 test files, 61 tests passed**).
+<p align="center">
+  <img src="docs/assets/cast-roster.png" alt="NetCollapse 16-bit pixel cast roster showing 10 infrastructure nodes, 4 stress tiers, Password Stealer, Evil Botnet, CDN Edge, and Redirect" width="100%" />
+</p>
+
+Every sprite has its own color signature, idle/hover/tap animations, and procedural Web Audio sound effect:
+
+- **10 Hardware Nodes:** `Source` (innocent users and client retries), `DNS`, `WAF`, `Auth TLS`, `Load Balancer`, `API` (real live worker-load side bar), `Cache`, `Server / Broker`, `Database`, and `External (3rd Party)`.
+- **Honest stress states:** nodes transition directly from nominal to amber `WARN` (sweat drops + tremor), blazing red `CRIT`, and `CRASH 503`. When `WAF`, `Auth TLS`, or `Cache` crashes or boots, its protection visuals drop immediately.
+- **Evil Botnet:** crimson-horned evil twin of innocent `Source`, appearing separately during DDoS floods or `429` bursts so innocent users are never blamed for attacks.
+- **Replay-Only Characters:** `CDN Edge` (static assets and cache hits) and `Redirect` (`3xx` chains), rendered only when the loaded trace actually contains them.
+
+### Confidentiality vs. Availability (Password Stealer)
+
+<p align="center">
+  <img src="docs/assets/stealer-states.png" alt="Password Stealer three defense states: Unprotected crimson beam, Auth TLS encrypted spraying, and WAF blocked violet barrier" width="100%" />
+</p>
+
+---
+
+## The Global Auditor Mascot
+
+<p align="center">
+  <img src="docs/assets/mascot-showcase.png" alt="The Global Auditor Mascot showing 3-plane depth rig, state badges, capabilities, and a teaser for uninvited visitors" width="100%" />
+</p>
+
+- **3D cursor-tracked rig** with 8 distinct entrance/exit styles (`warp`, `drop`, `peek`, and a few weirder ones).
+- **Portal hopping and auto-dodge:** teleports cleanly instead of sliding over nodes, and moves clear of inspectors, quiz modals, docks, and replay logs. Fully draggable with a grounded shadow.
+- **Tap controls:** click him to toggle `Pause / Play`, `BOOM`, or `Reset corner`. Pausing locks him exactly where you placed him.
+- **BOOM launcher:** fires an oversized pixel rocket that shakes the stage and crashes a live node in Sandbox/Custom. He is less cooperative in stricter modes — though in Guided Tour, pushing your luck might eventually pay off.
+- **Live situational reactions:** reacts to node warnings/crashes, Password Stealer attacks (distinguishing missing/crashed Auth TLS, active TLS, and WAF blocks), Evil Botnet floods, and WAF toggles, with procedural pixel-voice blips (`BUB` / `FX` / `SFX` toggles in the top right). Hovering plays his hover animation without cutting off a line mid-sentence; once the full text is on screen, hovering swaps to a fresh remark.
+- **Uninvited visitors:** keep watching while you play — the Auditor is not always alone, and he is quick to silence anyone who talks out of turn. Everything that drops in can be hovered, tapped, or dragged.
+
+---
+
+## Traffic Replay Formats
+
+Supported offline inputs (up to `10 MB` / `50,000` entries, with UTF-8 BOM stripping and UTC normalization):
+
+- **HAR 1.2** (prefers `log.pages[0].title` over CDN frequency; detects extensionless CSS/JS via `mimeType`)
+- **JSON** arrays, wrapped log objects, and single structured app logs (maps `level: "error"` / `"warn"`)
+- **NDJSON / JSONL**, **CSV**, **Nginx / Apache CLF**, and **timestamped plain-text logs**
+- **Strict non-log rejection:** unrelated business JSON (such as product orders, project lists, or schema catalogs) throws a clear `UNSUPPORTED_FORMAT` error instead of fabricating bogus `200 OK` requests.
+
+---
+
+## Measured Test Results
+
+Run `npm test` to reproduce every number locally (**15 test files, 61 tests passed**).
 
 ### M/M/1 Analytical Validation (`src/sim/__tests__/mm1.test.ts`)
+
 Single worker, Poisson arrivals, exponential service (`μ = 100 req/s`), warm-up discarded:
 
 | Utilization (`ρ`) | Theory `L` | Measured `L` | Error `L` | Theory `W` (ms) | Measured `W` (ms) | Error `W` | Tolerance |
@@ -112,6 +138,7 @@ Single worker, Poisson arrivals, exponential service (`μ = 100 req/s`), warm-up
 | `0.85` | `5.6667` | `5.7848` | `2.09%` | `66.67` | `67.91` | `1.86%` | `10%` |
 
 ### Incident Commander 25-Seed Balance Proof (`src/scenarios/__tests__/scenarios.test.ts`)
+
 Unscripted runs across 25 distinct PRNG seeds (`judge-seed-1`..`judge-seed-25`):
 
 | Scenario | Good Avg | Bad Avg | Good Win Rate | Sample Recovery |
@@ -123,29 +150,33 @@ Unscripted runs across 25 distinct PRNG seeds (`judge-seed-1`..`judge-seed-25`):
 | `university-enrollment` | `92.9` | `46.9` | `25 / 25` | `18.5s` (`A`) |
 | `credential-stuffing` | `95.0` | `58.6` | `25 / 25` | `6.0s` (`A`) |
 
-*(On `midnight-flash-sale`, aggressive `4×` blind retries beat the safer run on 3 rare seeds in raw completion count while still losing on p95 SLO and Grade `F` hardening — reported honestly rather than scripted.)*
+*On `midnight-flash-sale`, aggressive `4x` blind retries beat the safer run on 3 rare seeds in raw completion count while still losing on p95 SLO and Grade `F` hardening — reported honestly rather than scripted.*
 
-### Other Automated Checks
-- **Little's Law (`littles-law.test.ts`):** `L = λ · W` on M/M/1, M/M/4, and full multi-hop pipelines.
-- **Exact request conservation (`conservation.test.ts`):** `arrivals === succeeded + failed + dropped + inFlight` at every `0.5s` sample under simultaneous chaos.
-- **Determinism (`determinism.test.ts`):** same seed + config + fault schedule = identical metrics and event logs.
-- **Retry amplification, token bucket, circuit breaker, cache stampede, auto-scaler hysteresis, strict config validation, custom topology tuning, credential-stuffing WAF scaling + `fixNode` cleanup.**
-- **Replay parser (`parser.test.ts`):** HAR 1.2, `page` host precedence, extensionless CSS/JS via `mimeType`, BOM stripping, JSON arrays/wrappers/single structured logs, NDJSON, CSV, CLF, plain app logs, UTC normalization, `4xx`/`5xx`/`3xx` separation, `50,000`-entry truncation, and non-log rejection.
-- **UI logic (`placement.test.ts`, `stress.test.ts`):** node and attacker placement validation, stress-tier mapping, and `isNodeUp()` health gating.
+### Additional Test Coverage
+
+- **Little's Law (`littles-law.test.ts`):** `L = λ * W` on M/M/1, M/M/4, and multi-hop pipelines.
+- **Exact conservation (`conservation.test.ts`):** `arrivals === succeeded + failed + dropped + inFlight` at every `0.5s` sample under simultaneous chaos.
+- **Determinism (`determinism.test.ts`):** identical seed + config + fault schedule produces identical metrics and event logs.
+- **Defences & mechanics:** retry amplification, token bucket, circuit breaker, singleflight cache stampede, auto-scaler hysteresis, strict config validation, custom topology tuning, credential-stuffing WAF scaling, and `fixNode` cleanup.
+- **Replay parser (`parser.test.ts`):** HAR 1.2, `page` host precedence, `mimeType` detection, BOM stripping, JSON arrays/wrappers/single logs, NDJSON, CSV, CLF, plain logs, UTC normalization, `4xx`/`5xx`/`3xx` separation, `50,000`-entry truncation, and non-log rejection.
+- **UI invariants (`placement.test.ts`, `stress.test.ts`):** node and attacker placement validation, stress-tier mapping, and `isNodeUp()` health gating.
 
 ---
 
-## Architecture & Honest Limits
+## Architecture and Limits
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the high-level diagram.
+<p align="center">
+  <img src="docs/assets/architecture.png" alt="NetCollapse module architecture diagram: src/sim, src/scenarios, src/replay, and src/ui" width="100%" />
+</p>
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full technical map.
 
 - **Pure simulation core:** `src/sim/` has zero React, DOM, `Date.now()`, or `Math.random()`.
-- **Minimal dependencies:** only `react` and `react-dom` (`18.3.1`) at runtime. All sprites, charts, cursor, and Web Audio SFX are hand-written.
-- **Smooth 60fps packets:** pre-allocated SVG `<rect>` pool mutated directly in `requestAnimationFrame` (capped at `60` packets/frame in Replay).
+- **Console polish:** flat obsidian-graphite UI, zero-radius hairline framing, themed scrollbars, inline colored vector icons, machined reticle custom cursor (fine pointers only, hides over text inputs/touch/blur), inline offline SVG favicon, `Space` / `.` / `R` shortcuts, `prefers-reduced-motion` + manual `FX` toggle, and clean layout at `1024px+`.
 - **What this does NOT model:** single-region only (no cross-AZ partitions, TCP slow-start, GC pauses, or Raft/Paxos). Auth TLS models plaintext confidentiality visually while `src/sim/` fails closed (`503`) if an edge node crashes. Browser replay cannot capture live external sites due to browser sandboxing.
 
 ---
 
 ## How AI Tools Were Used
 
-Built with AI coding assistance (Antigravity / Gemini) for TypeScript DES engine implementation, Vitest suites, SVG pixel-sprite authoring, procedural Web Audio synthesis, browser QA checks, and README/UI refinement. All design direction, physics rules, mascot ideas, SFX tuning, honesty constraints, and final verification were directed and reviewed locally.
+Built with AI coding assistance (Antigravity / Gemini) for TypeScript DES engine implementation, Vitest suites, SVG pixel-sprite authoring, procedural Web Audio synthesis, browser QA checks, and README/visual asset generation. All design direction, physics rules, mascot ideas, SFX tuning, honesty constraints, and final verification were directed and reviewed locally.
