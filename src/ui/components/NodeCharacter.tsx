@@ -636,8 +636,7 @@ export function NodeCharacter({
       : individualLoad >= 0.45
         ? '#f59e0b'
         : '#4cc38a';
-  const apiBarHeight = Math.max(individualLoad > 0.02 ? 1 : 0, Math.round(individualLoad * 6));
-  const apiBarWidth = Math.max(individualLoad > 0.02 ? 1 : 0, Math.round(individualLoad * 14));
+  const apiBarHeight = individualLoad * 6;
   const ttlRatio =
     node?.cacheTtlRemainingS !== undefined && node.cacheTtlS
       ? Math.max(0, Math.min(1, node.cacheTtlRemainingS / node.cacheTtlS))
@@ -842,12 +841,13 @@ export function NodeCharacter({
                   </g>
                   <PixelLayer rows={API_GAUGE} ox={24} oy={6} />
                   {apiBarHeight > 0 && (
-                    <rect x={25} y={13 - apiBarHeight} width={1} height={apiBarHeight} fill={apiLoadColor} />
-                  )}
-                  {/* Slim individual API load bar beneath pod base */}
-                  <rect x={6} y={18.2} width={14} height={1.4} fill="#141824" />
-                  {apiBarWidth > 0 && (
-                    <rect x={6} y={18.2} width={apiBarWidth} height={1.4} fill={apiLoadColor} />
+                    <rect
+                      x={25}
+                      y={13 - apiBarHeight}
+                      width={1}
+                      height={apiBarHeight}
+                      fill={apiLoadColor}
+                    />
                   )}
                 </g>
               )}
