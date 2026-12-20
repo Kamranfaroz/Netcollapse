@@ -10,6 +10,7 @@
   <a href="#five-modes">Modes</a> &nbsp;&middot;&nbsp;
   <a href="#the-16-bit-cast">Cast</a> &nbsp;&middot;&nbsp;
   <a href="#the-global-auditor-mascot">Mascot</a> &nbsp;&middot;&nbsp;
+  <a href="#telemetry-and-graphs">Graphs</a> &nbsp;&middot;&nbsp;
   <a href="#measured-test-results">Benchmarks</a> &nbsp;&middot;&nbsp;
   <a href="#architecture-and-limits">Architecture</a>
 </p>
@@ -108,6 +109,28 @@ Every sprite has its own color signature, idle/hover/tap animations, and procedu
 - **BOOM launcher:** fires an oversized pixel rocket that shakes the stage and crashes a live node in Sandbox/Custom. He is less cooperative in stricter modes — though in Guided Tour, pushing your luck might eventually pay off.
 - **Live situational reactions:** reacts to node warnings/crashes, Password Stealer attacks (distinguishing missing/crashed Auth TLS, active TLS, and WAF blocks), Evil Botnet floods, and WAF toggles, with procedural pixel-voice blips (`BUB` / `FX` / `SFX` toggles in the top right). Hovering plays his hover animation without cutting off a line mid-sentence; once the full text is on screen, hovering swaps to a fresh remark.
 - **Uninvited visitors:** keep watching while you play — the Auditor is not always alone, and he is quick to silence anyone who talks out of turn. Everything that drops in can be hovered, tapped, or dragged.
+
+---
+
+## Telemetry and Graphs
+
+Every graph in NetCollapse is plotted directly from live `SimulationEngine` samples (`0.5s` interval) — zero decorative charts or pre-baked curves.
+
+### Live HUD Sparklines and Event Timeline
+
+The bottom dock tracks **Throughput** (`rps`), **p95 Latency** (`ms`), **Error Rate** (`%`), **Revenue Loss** (cumulative `$`), and **Frustration** (`%`) alongside the live `03 Timeline` event feed. Colors shift automatically at warning and critical thresholds.
+
+<p align="center">
+  <img src="docs/assets/telemetry-graphs.png" alt="Real 3840px UHD telemetry chart from midnight-flash-sale showing p95 latency overlay, throughput, decision trigger at T+29s, peak 1028ms, 4 sparklines, and live event timeline" width="100%" />
+</p>
+
+### 3-Timeline Counterfactuals and Analytical Validation
+
+When an **Incident Commander** drill finishes, the grader runs two unscripted shadow simulations on the exact same PRNG seed: **Do-Nothing Baseline** (dashed red) and **Day-0 Hardened** (green), plotted right alongside **Your Run** (blue). The shaded gap shows avoided outage impact. Below, exact **M/M/1** queueing theory (`L = ρ / (1 - ρ)`) is compared directly against measured engine samples alongside the 25-seed balance strip and composite score weights.
+
+<p align="center">
+  <img src="docs/assets/counterfactual-graphs.png" alt="3840px UHD counterfactual comparison graphs for Credential Stuffing and Botnet Flood plus M/M/1 analytical curve and 25-seed balance chart" width="100%" />
+</p>
 
 ---
 
