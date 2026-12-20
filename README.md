@@ -218,4 +218,4 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full technical map.
 
 ## How AI Tools Were Used
 
-Built with AI coding assistance (Antigravity / Gemini) for TypeScript DES engine implementation, Vitest suites, SVG pixel-sprite authoring, procedural Web Audio synthesis, browser QA checks, and README/visual asset generation. All design direction, physics rules, mascot ideas, SFX tuning, honesty constraints, and final verification were directed and reviewed locally.
+Built with AI coding assistance (Antigravity / Gemini) for TypeScript DES engine implementation, Vitest suites, SVG pixel-sprite authoring, procedural Web Audio synthesis, browser QA checks, and README/visual asset generation. All design direction, physics rules, mascot ideas, SFX tuning, honesty constraints, and final verification were directed and reviewed locally. 
