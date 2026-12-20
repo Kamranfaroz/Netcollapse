@@ -210,7 +210,7 @@ export function TopBar({
       <div className="topbar-group">
         <button
           type="button"
-          className="brand-btn"
+          className={`brand-btn ${reducedMotion ? 'is-reduced' : ''}`}
           onClick={handleGoHome}
           onPointerEnter={(e) => {
             if (e.pointerType === 'mouse') playHoverSfx('waf');
@@ -230,24 +230,31 @@ export function TopBar({
                   <stop offset="100%" stopColor="#2b48e0" />
                 </linearGradient>
               </defs>
-              <rect x={0.5} y={0.5} width={31} height={31} fill="url(#nc-hdr-bg)" stroke="url(#nc-hdr-rim)" strokeWidth={1} />
-              <line x1={1} y1={1.5} x2={31} y2={1.5} stroke="#c8d6ff" strokeOpacity={0.48} strokeWidth={0.75} />
-              <rect x={6.5} y={7} width={4.5} height={18} fill="#f2f4fb" />
-              <rect x={21} y={7} width={4.5} height={18} fill="#6f8bff" />
-              <polygon points="11,7 14.9,13.1 12.6,15.4 11,12.8" fill="#dce4ff" />
-              <polygon points="21,25 17.1,18.9 19.4,16.6 21,19.2" fill="#8fa6ec" />
               <rect
-                className="brand-spark"
-                x={13.9}
-                y={13.9}
-                width={4.2}
-                height={4.2}
-                transform="rotate(45 16 16)"
-                fill="#ff3b5c"
+                className="brand-plate"
+                x={0.5}
+                y={0.5}
+                width={31}
+                height={31}
+                fill="url(#nc-hdr-bg)"
+                stroke="url(#nc-hdr-rim)"
+                strokeWidth={1}
               />
-              <rect x={14.9} y={14.9} width={2.2} height={2.2} transform="rotate(45 16 16)" fill="#fde047" />
-              <rect x={6.5} y={7} width={4.5} height={2.4} fill="#4cc38a" />
-              <rect x={21} y={22.6} width={4.5} height={2.4} fill="#3b63d9" />
+              <line x1={1} y1={1.5} x2={31} y2={1.5} stroke="#c8d6ff" strokeOpacity={0.48} strokeWidth={0.75} />
+              <g className="brand-pillar-l">
+                <rect x={6.5} y={7} width={4.5} height={18} fill="#f2f4fb" />
+                <rect x={6.5} y={7} width={4.5} height={2.4} fill="#4cc38a" />
+              </g>
+              <g className="brand-pillar-r">
+                <rect x={21} y={7} width={4.5} height={18} fill="#6f8bff" />
+                <rect x={21} y={22.6} width={4.5} height={2.4} fill="#3b63d9" />
+              </g>
+              <polygon className="brand-diag-l" points="11,7 14.9,13.1 12.6,15.4 11,12.8" fill="#dce4ff" />
+              <polygon className="brand-diag-r" points="21,25 17.1,18.9 19.4,16.6 21,19.2" fill="#8fa6ec" />
+              <g className="brand-spark-grp">
+                <rect x={13.9} y={13.9} width={4.2} height={4.2} fill="#ff3b5c" />
+                <rect x={14.9} y={14.9} width={2.2} height={2.2} fill="#fde047" />
+              </g>
             </svg>
           </span>
           <span className="brand-word">

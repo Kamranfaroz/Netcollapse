@@ -165,9 +165,141 @@ select:focus-visible {
   display: block;
 }
 
+.brand-plate,
+.brand-pillar-l,
+.brand-pillar-r,
+.brand-diag-l,
+.brand-diag-r,
+.brand-spark-grp {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.brand-diag-l,
+.brand-diag-r {
+  transition: transform 180ms var(--ease-out);
+}
+
+.brand-spark-grp {
+  transform: rotate(45deg);
+  transition: transform 220ms var(--ease-spring);
+}
+
+.brand-btn:not(.is-reduced) .brand-mark {
+  animation: ncLogoPlateIn 280ms var(--ease-out) backwards;
+}
+
+.brand-btn:not(.is-reduced) .brand-pillar-l {
+  animation: ncPillarLeftIn 340ms var(--ease-out) 40ms backwards;
+}
+
+.brand-btn:not(.is-reduced) .brand-pillar-r {
+  animation: ncPillarRightIn 340ms var(--ease-out) 90ms backwards;
+}
+
+.brand-btn:not(.is-reduced) .brand-diag-l {
+  animation: ncDiagLeftIn 280ms var(--ease-out) 150ms backwards;
+}
+
+.brand-btn:not(.is-reduced) .brand-diag-r {
+  animation: ncDiagRightIn 280ms var(--ease-out) 150ms backwards;
+}
+
+.brand-btn:not(.is-reduced) .brand-spark-grp {
+  animation: ncSparkIn 280ms var(--ease-spring) 230ms backwards;
+}
+
+.brand-btn:not(.is-reduced) .brand-word {
+  animation: ncWordIn 320ms var(--ease-out) 140ms backwards;
+}
+
+@keyframes ncLogoPlateIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes ncPillarLeftIn {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes ncPillarRightIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+@keyframes ncDiagLeftIn {
+  from {
+    opacity: 0;
+    transform: translate(-3px, -3px);
+  }
+}
+
+@keyframes ncDiagRightIn {
+  from {
+    opacity: 0;
+    transform: translate(3px, 3px);
+  }
+}
+
+@keyframes ncSparkIn {
+  from {
+    opacity: 0;
+    transform: rotate(0deg) scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(45deg) scale(1);
+  }
+}
+
+@keyframes ncWordIn {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .brand-btn:hover .brand-mark {
+  .brand-btn:not(.is-reduced):hover .brand-mark {
     transform: translateY(-1px) scale(1.04);
+  }
+
+  .brand-btn:not(.is-reduced):hover .brand-diag-l {
+    transform: translate(-0.9px, -0.9px);
+  }
+
+  .brand-btn:not(.is-reduced):hover .brand-diag-r {
+    transform: translate(0.9px, 0.9px);
+  }
+
+  .brand-btn:not(.is-reduced):hover .brand-spark-grp {
+    transform: rotate(135deg) scale(1.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-btn .brand-mark,
+  .brand-btn .brand-pillar-l,
+  .brand-btn .brand-pillar-r,
+  .brand-btn .brand-diag-l,
+  .brand-btn .brand-diag-r,
+  .brand-btn .brand-spark-grp,
+  .brand-btn .brand-word {
+    animation: none;
+  }
+
+  .brand-btn:hover .brand-mark,
+  .brand-btn:hover .brand-diag-l,
+  .brand-btn:hover .brand-diag-r,
+  .brand-btn:hover .brand-spark-grp {
+    transform: none;
   }
 }
 
