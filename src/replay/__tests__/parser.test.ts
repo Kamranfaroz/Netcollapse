@@ -328,5 +328,29 @@ describe('Offline HAR & JSON Access-Log Parser', () => {
     expect(() => parseReplayText(orders)).toThrowError(ReplayParseError);
     expect(() => parseReplayText('[{"foo":"bar"}]')).toThrowError(ReplayParseError);
     expect(() => parseReplayText('{"foo":"bar"}\n{"baz":123}\n')).toThrowError(ReplayParseError);
+    // Reject business objects that happen to share string field names like "status" or "code"
+    expect(() => parseReplayText(JSON.stringify({
+      items: [{ id: 'PRJ-101', name: 'Harbour', status: 'active', code: 'SKU-1' }],
+    }))).toThrowError(ReplayParseError);
+    expect(() => parseReplayText(JSON.stringify({
+      datasets: { customers: { fields: [{ name: 'id', type: 'string' }] } },
+    }))).toThrowError(ReplayParseError);
+    expect(() => parseReplayText('date,code\n2026-12-20,SKU-1\n')).toThrowError(ReplayParseError);
+  });
+
+  it('counts 4xx clientErrors separately from 5xx serverErrors and keeps /orders off fake Payment', () => {
+    const parsed = parseReplayText(JSON.stringify([
+      { timestamp: '2026-12-20T09:00:00Z', method: 'POST', url: 'https://example.test/api/orders', status: 400, durationMs: 24 },
+      { timestamp: '2026-12-20T09:00:01Z', method: 'GET', url: 'https://example.test/api/missing', status: 404, durationMs: 19 },
+      { timestamp: '2026-12-20T09:00:02Z', method: 'GET', url: 'https://example.test/api/reports', status: 500, durationMs: 75 },
+      { timestamp: '2026-12-20T09:00:03Z', method: 'GET', url: 'https://example.test/old', status: 302, durationMs: 18 },
+      { timestamp: '2026-12-20T09:00:04Z', method: 'GET', url: 'https://example.test/new', status: 200, durationMs: 31 },
+    ]));
+    expect(parsed.stats.clientErrors).toBe(2);
+    expect(parsed.stats.serverErrors).toBe(1);
+    expect(parsed.stats.redirects).toBe(1);
+    expect(parsed.stats.ok).toBe(2);
+    expect(parsed.siteProfile.hasExternal).toBe(false);
+    expect(parsed.siteProfile.hasDb).toBe(true);
   });
 });

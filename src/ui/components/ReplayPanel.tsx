@@ -574,11 +574,13 @@ export function ReplayPanel({
             </div>
             <div className="panel-row tabular">
               <span style={{ color: 'var(--dim)' }}>2xx / 3xx / 4xx</span>
-              <span>{replay.stats.ok} / {replay.stats.redirects} / {replay.stats.clientErrors}</span>
+              <span>
+                {Math.max(0, replay.stats.ok - replay.stats.redirects)} / {replay.stats.redirects} / {replay.stats.clientErrors}
+              </span>
             </div>
             <div className="panel-row tabular">
               <span style={{ color: 'var(--dim)' }}>429 / 5xx / TO</span>
-              <span>{replay.stats.rateLimited} / {replay.stats.errors} / {replay.stats.aborted}</span>
+              <span>{replay.stats.rateLimited} / {replay.stats.serverErrors} / {replay.stats.aborted}</span>
             </div>
             <div className="panel-row tabular">
               <span style={{ color: 'var(--dim)' }}>P95 LATENCY</span>

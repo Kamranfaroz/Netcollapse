@@ -86,6 +86,7 @@ export interface ParsedReplay {
     ok: number;
     rateLimited: number;
     errors: number;
+    serverErrors: number;
     aborted: number;
     malicious: number;
     redirects: number;
@@ -99,7 +100,7 @@ const STATIC_RE =
   /(\.(js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|map)$|\/(static|assets|_next|cdn|media|images|fonts)\/)/i;
 const STATIC_MIME_RE = /(text\/css|javascript|ecmascript|image\/|font\/|video\/|audio\/)/i;
 const AUTH_RE = /\/(login|signin|sign-in|signup|auth|oauth|token|session|password|sso)\b/i;
-const PAY_RE = /\/(payment|pay|checkout|stripe|paypal|billing|cart|order)\b/i;
+const PAY_RE = /\/(payment|pay|checkout|stripe|paypal|billing)\b/i;
 const REALTIME_RE = /\/(ws|wss|socket|chat|message|messages|stream|sse|enroll|register|reg)\b/i;
 const UNIV_RE = /\/(enroll|course|courses|student|grade|grades|registrar|campus)\b/i;
 const CACHE_HINT_RE = /\/(catalog|product|products|drop|sku|items|search|feed)\b/i;
@@ -107,19 +108,55 @@ const CLF_LINE_RE =
   /^\S+\s+\S+\s+\S+\s+\[([^\]]+)\]\s+"([A-Z]+)\s+(\S+)(?:\s+[^"]*)?"\s+(\d{3})\s+(\d+|-)(?:\s+(\d+(?:\.\d+)?))?/i;
 const PLAIN_LOG_RE =
   /^\[?(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)\]?\s+\[?(ERROR|ERR|FATAL|CRITICAL|WARN|WARNING|INFO|DEBUG|TRACE)\]?[:\s-]+(.+)$/i;
+const HTTP_METHOD_RE = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE)$/i;
 const ERROR_LEVEL_RE = /^(error|err|fatal|critical|crit|panic|alert|emerg)$/i;
 const WARN_LEVEL_RE = /^(warn|warning)$/i;
-const KNOWN_LOG_KEYS = [
-  'request', 'response', 'url', 'path', 'uri', 'endpoint', 'requestUrl',
-  'status', 'statusCode', 'code', 'httpStatus',
-  'method', 'verb', 'httpMethod',
-  'level', 'severity', 'logLevel', 'message', 'msg', 'error', 'event', 'action',
-  'durationMs', 'latencyMs', 'duration', 'responseTime', 'elapsed', 'rt',
-  'request_id', 'requestId',
-] as const;
+const ANY_LEVEL_RE = /^(error|err|fatal|critical|crit|panic|alert|emerg|warn|warning|info|debug|trace|log)$/i;
 
+function isNonEmptyStr(v: unknown): boolean {
+  return typeof v === 'string' && v.trim().length > 0;
+}
+
+function hasValidHttpStatusValue(v: unknown): boolean {
+  const n = parseFiniteNumber(v);
+  if (n === null || !Number.isInteger(n)) return false;
+  return n === 0 || (n >= 100 && n <= 599);
+}
+
+/**
+ * Value-checks entries so business JSON (e.g. { "status": "active", "code": "SKU-1" })
+ * never masquerades as HTTP traffic or app logs.
+ */
 function hasLogLikeField(item: Record<string, unknown>): boolean {
-  return KNOWN_LOG_KEYS.some((k) => k in item);
+  if (isRecord(item.request)) return true;
+  if (
+    isNonEmptyStr(item.url) ||
+    isNonEmptyStr(item.path) ||
+    isNonEmptyStr(item.uri) ||
+    isNonEmptyStr(item.endpoint) ||
+    isNonEmptyStr(item.requestUrl)
+  ) {
+    return true;
+  }
+  const method = item.method ?? item.verb ?? item.httpMethod;
+  if (typeof method === 'string' && HTTP_METHOD_RE.test(method.trim())) return true;
+  if (
+    hasValidHttpStatusValue(item.status) ||
+    hasValidHttpStatusValue(item.statusCode) ||
+    hasValidHttpStatusValue(item.code) ||
+    hasValidHttpStatusValue(item.httpStatus)
+  ) {
+    return true;
+  }
+  const rawLevel = item.level ?? item.severity ?? item.logLevel;
+  const hasMsg = isNonEmptyStr(item.message) || isNonEmptyStr(item.msg) || isNonEmptyStr(item.error);
+  if (typeof rawLevel === 'string' && ANY_LEVEL_RE.test(rawLevel.trim()) && hasMsg) return true;
+  const hasTs =
+    item.timestamp !== undefined ||
+    item.timestampMs !== undefined ||
+    item.ts !== undefined ||
+    item.startedDateTime !== undefined;
+  return hasTs && hasMsg;
 }
 
 const MONTH_INDEX: Record<string, number> = {
@@ -486,6 +523,10 @@ function tryParseCsv(text: string): {
       const key = headers[c];
       if (key) obj[key] = cols[c] ?? '';
     }
+    if (!hasLogLikeField(obj)) {
+      skipped += 1;
+      continue;
+    }
     const res = parseJsonLogItem(obj, items.length);
     if (res.clamped) clamped += 1;
     items.push(res.raw);
@@ -776,6 +817,7 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
   let ok = 0;
   let rateLimited = 0;
   let errors = 0;
+  let serverErrors = 0;
   let aborted = 0;
   let malicious = 0;
   let redirects = 0;
@@ -825,6 +867,7 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
     if (isRedirect) redirects += 1;
     if (item.isCacheHit) cacheHits += 1;
     if (isClientError) clientErrors += 1;
+    if (item.status >= 500) serverErrors += 1;
     if (isStaticAsset) staticCount += 1;
     if (isAuthPath) authCount += 1;
     if (isPaymentPath) paymentCount += 1;
@@ -957,6 +1000,7 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
       ok,
       rateLimited,
       errors,
+      serverErrors,
       aborted,
       malicious,
       redirects,
