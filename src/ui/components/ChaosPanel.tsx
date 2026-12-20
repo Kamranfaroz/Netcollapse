@@ -6,6 +6,7 @@ export interface ChaosPanelProps {
   baseRate: number;
   onBaseRateChange: (rate: number) => void;
   simTimeS: number;
+  isPlaying?: boolean;
   activeFaults: ActiveFault[];
   customMode?: boolean;
   hasDns?: boolean;
@@ -36,6 +37,7 @@ export function ChaosPanel({
   baseRate,
   onBaseRateChange,
   simTimeS,
+  isPlaying = true,
   activeFaults,
   customMode = false,
   hasDns = false,
@@ -208,6 +210,8 @@ export function ChaosPanel({
                         type="button"
                         className="sys-btn danger"
                         style={{ height: 22, padding: '0 6px', fontSize: 9 }}
+                        disabled={!isPlaying}
+                        title={isPlaying ? `Target Password Stealer at ${t.label}` : 'Press Play to inject timed faults'}
                         onClick={() => fire(`cred-${t.id}`, () => onInjectCredStuffing(t.id))}
                       >
                         {t.label}
@@ -227,6 +231,10 @@ export function ChaosPanel({
         <span className="rule" />
       </div>
 
+      <p className="starter-hint">
+        Try: press <strong>DDoS Bot Flood</strong>, then switch on <strong>Rate Limiter</strong> or <strong>WAF</strong>.
+      </p>
+
       <div className="panel-block">
         <RangeSlider
           label="TRAFFIC RATE"
@@ -242,13 +250,15 @@ export function ChaosPanel({
       </div>
 
       <div className="panel-block">
-        <span style={{ fontFamily: 'var(--mono)', fontSize: 9.5, letterSpacing: '0.1em', color: 'var(--dim)' }}>
-          FAULT INJECTORS
+        <span className="panel-sub-lbl">
+          FAULT INJECTORS{!isPlaying ? ' · PAUSED' : ''}
         </span>
 
         <button
           type="button"
           className={`chaos-btn ${hasDdos ? 'is-active' : ''} ${firingId === 'ddos' ? 'is-firing' : ''}`}
+          disabled={!isPlaying}
+          title={isPlaying ? 'Inject +250 rps DDoS bot wave for 12s' : 'Press Play to inject timed faults'}
           onClick={() => fire('ddos', onInjectDdos)}
         >
           <span className="chaos-btn-left">
@@ -278,6 +288,8 @@ export function ChaosPanel({
           <button
             type="button"
             className={`chaos-btn ${hasCredStuffing ? 'is-active' : ''} ${firingId === 'cred' ? 'is-firing' : ''}`}
+            disabled={!isPlaying}
+            title={isPlaying ? 'Inject +180 rps Password Stealer wave for 12s' : 'Press Play to inject timed faults'}
             onClick={() => fire('cred', onInjectCredStuffing)}
           >
             <span className="chaos-btn-left">
@@ -298,13 +310,15 @@ export function ChaosPanel({
               </svg>
               <span>Password Stealer</span>
             </span>
-            <span className="mag">+180r</span>
+            <span className="mag">+180 rps</span>
           </button>
         )}
 
         <button
           type="button"
           className={`chaos-btn ${hasStorm ? 'is-active' : ''} ${firingId === 'storm' ? 'is-firing' : ''}`}
+          disabled={!isPlaying}
+          title={isPlaying ? 'Trigger blind retry storm for 15s' : 'Press Play to inject timed faults'}
           onClick={() => fire('storm', onInjectRetryStorm)}
         >
           <span className="chaos-btn-left">
@@ -318,6 +332,8 @@ export function ChaosPanel({
           <button
             type="button"
             className={`chaos-btn ${hasDbSlow ? 'is-active' : ''} ${firingId === 'db' ? 'is-firing' : ''}`}
+            disabled={!isPlaying}
+            title={isPlaying ? 'Slow DB by 25× for 12s' : 'Press Play to inject timed faults'}
             onClick={() => fire('db', () => onInjectLatencySpike('db', 25))}
           >
             <span className="chaos-btn-left">
@@ -332,6 +348,8 @@ export function ChaosPanel({
           <button
             type="button"
             className={`chaos-btn ${hasExtSlow ? 'is-active' : ''} ${firingId === 'ext' ? 'is-firing' : ''}`}
+            disabled={!isPlaying}
+            title={isPlaying ? 'Slow external payment API by 20× for 12s' : 'Press Play to inject timed faults'}
             onClick={() => fire('ext', () => onInjectLatencySpike('external', 20))}
           >
             <span className="chaos-btn-left">
@@ -345,6 +363,8 @@ export function ChaosPanel({
         <button
           type="button"
           className={`chaos-btn ${hasApiCrash ? 'is-active' : ''} ${firingId === 'crash' ? 'is-firing' : ''}`}
+          disabled={!isPlaying}
+          title={isPlaying ? 'Crash an API node for 10s' : 'Press Play to inject timed faults'}
           onClick={() => fire('crash', onInjectCrashApi)}
         >
           <span className="chaos-btn-left">
@@ -358,6 +378,8 @@ export function ChaosPanel({
           <button
             type="button"
             className={`chaos-btn ${firingId === 'cache' ? 'is-firing' : ''}`}
+            disabled={!isPlaying}
+            title={isPlaying ? 'Expire hot cache and spike DB ×6' : 'Press Play to inject timed faults'}
             onClick={() => fire('cache', onInjectCacheExpire)}
           >
             <span className="chaos-btn-left">

@@ -34,6 +34,7 @@ import { DefencePanel } from './components/DefencePanel';
 import { IncidentView } from './components/IncidentView';
 import { QuizMascotAgent } from './components/QuizMascotAgent';
 import { ReplayPanel } from './components/ReplayPanel';
+import { SelfTestModal } from './components/SelfTestModal';
 import { StageCanvas } from './components/StageCanvas';
 import {
   getTeachScenarioLabel,
@@ -95,7 +96,8 @@ export function App() {
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
   );
-  const [sfxOn, setSfxOn] = useState<boolean>(true);
+  const [sfxOn, setSfxOn] = useState<boolean>(false);
+  const [selfTestOpen, setSelfTestOpen] = useState<boolean>(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [quizChoiceKey, setQuizChoiceKey] = useState<string>('');
   const [quizActive, setQuizActive] = useState<boolean>(false);
@@ -163,6 +165,16 @@ export function App() {
   const pendingPacketsRef = useRef<VisualPacketEvent[]>([]);
   const lastTierRef = useRef<StressTier>('nominal');
   const lastEventSeqRef = useRef<number>(0);
+  const faultLogRef = useRef<Array<{
+    t: number;
+    kind: 'ddos' | 'cred' | 'storm' | 'latency' | 'crash' | 'cache' | 'boost';
+    nodeId?: string;
+    rate?: number;
+    factor?: number;
+    durationS?: number;
+  }>>([]);
+  const faultLogVerRef = useRef(0);
+  const initBaseRateRef = useRef(40);
 
   const [snapshot, setSnapshot] = useState<Snapshot>(() => readSnapshot(engineRef.current));
 
@@ -200,6 +212,9 @@ export function App() {
       pendingPacketsRef.current = [];
       lastTierRef.current = 'nominal';
       lastEventSeqRef.current = 0;
+      faultLogRef.current = [];
+      faultLogVerRef.current += 1;
+      initBaseRateRef.current = cfg.arrivals[0]?.ratePerS ?? 40;
       setSelectedNodeId(null);
       setCustomDirty(false);
       setBaseRate(cfg.arrivals[0]?.ratePerS ?? 40);
@@ -591,6 +606,48 @@ export function App() {
     }
   }
 
+  const hasAnyDefenceOn =
+    Boolean(snapshot.defences.rateLimiter?.enabled) ||
+    Boolean(snapshot.defences.waf?.enabled) ||
+    Boolean(snapshot.defences.autoScaler?.enabled) ||
+    Boolean(snapshot.defences.cacheCoalescing) ||
+    Boolean(snapshot.defences.circuitBreakers?.some((c) => c.enabled)) ||
+    snapshot.defences.retry.policy === 'backoff';
+
+  const sampleCount = snapshot.history.length;
+  // Deterministic ghost baseline: replays the same seed & injected faults with defences off (Sandbox only).
+  const ghostHistory = useMemo<readonly MetricSample[] | undefined>(() => {
+    const sampleTimeS = snapshot.history[sampleCount - 1]?.timeS ?? 0;
+    if (mode !== 'sandbox' || !hasAnyDefenceOn || faultLogRef.current.length === 0) return undefined;
+    if (sampleTimeS < 1 || sampleTimeS > 120) return undefined;
+    const baseCfg = buildPreset(preset, seed);
+    baseCfg.arrivals = [{ startS: 0, ratePerS: initBaseRateRef.current }];
+    baseCfg.defences = {
+      rateLimiter: baseCfg.defences.rateLimiter ? { ...baseCfg.defences.rateLimiter, enabled: false } : undefined,
+      waf: baseCfg.defences.waf ? { ...baseCfg.defences.waf, enabled: false } : undefined,
+      autoScaler: baseCfg.defences.autoScaler ? { ...baseCfg.defences.autoScaler, enabled: false } : undefined,
+      cacheCoalescing: false,
+      circuitBreakers: baseCfg.defences.circuitBreakers?.map((c) => ({ ...c, enabled: false })),
+      retry: { ...baseCfg.defences.retry, policy: 'none' },
+    };
+    const ghostEng = new SimulationEngine(baseCfg);
+    const ordered = [...faultLogRef.current].sort((a, b) => a.t - b.t);
+    for (const ev of ordered) {
+      if (ev.t > sampleTimeS) break;
+      ghostEng.runUntil(ev.t);
+      if (ev.kind === 'ddos') ghostEng.injectDdos(ev.rate ?? 250, ev.durationS ?? 12);
+      else if (ev.kind === 'cred') ghostEng.injectCredentialStuffing(ev.rate ?? 180, ev.durationS ?? 12, ev.nodeId);
+      else if (ev.kind === 'storm') ghostEng.injectRetryStorm(ev.durationS ?? 15, ev.nodeId, ev.factor ?? 25);
+      else if (ev.kind === 'latency' && ev.nodeId) ghostEng.injectLatencySpike(ev.nodeId, ev.factor ?? 10, ev.durationS ?? 12);
+      else if (ev.kind === 'crash' && ev.nodeId) ghostEng.injectNodeCrash(ev.nodeId, ev.durationS ?? 10);
+      else if (ev.kind === 'cache') ghostEng.injectCacheExpire();
+      else if (ev.kind === 'boost' && ev.nodeId) ghostEng.boostNode(ev.nodeId, ev.factor ?? 2, ev.durationS ?? 12);
+    }
+    ghostEng.runUntil(sampleTimeS);
+    return ghostEng.getHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, preset, seed, hasAnyDefenceOn, sampleCount, faultLogVerRef.current]);
+
   return (
     <div
       className="app-shell"
@@ -617,6 +674,7 @@ export function App() {
         onToggleMotion={() => setReducedMotion((m) => !m)}
         sfxOn={sfxOn}
         onToggleSfx={() => setSfxOn((s) => !s)}
+        onOpenSelfTest={() => setSelfTestOpen(true)}
         conservationDelta={snapshot.latest.conservationDelta}
       />
 
@@ -627,6 +685,7 @@ export function App() {
               baseRate={baseRate}
               onBaseRateChange={handleBaseRateChange}
               simTimeS={snapshot.timeS}
+              isPlaying={isPlaying}
               activeFaults={snapshot.faults}
               customMode={mode === 'custom'}
               hasDns={nodeIds.has('dns')}
@@ -645,46 +704,70 @@ export function App() {
               onToggleNode={handleToggleCustomNode}
               onAddApiNode={handleAddApiNode}
               onInjectDdos={() => {
+                if (!playingRef.current) return;
+                faultLogRef.current.push({ t: engineRef.current.getTimeS(), kind: 'ddos', rate: 250, durationS: 12 });
+                faultLogVerRef.current += 1;
                 engineRef.current.injectDdos(250, 12);
                 playSimEventSfx('chaos');
                 syncNow();
               }}
               onInjectCredStuffing={(targetNodeId) => {
+                if (!playingRef.current) return;
+                faultLogRef.current.push({ t: engineRef.current.getTimeS(), kind: 'cred', rate: 180, durationS: 12, nodeId: targetNodeId });
+                faultLogVerRef.current += 1;
                 engineRef.current.injectCredentialStuffing(180, 12, targetNodeId);
                 playStealerAlertSfx();
                 syncNow();
               }}
               onInjectRetryStorm={() => {
+                if (!playingRef.current) return;
                 const eng = engineRef.current;
                 const target = nodeIds.has('db') ? 'db' : nodeIds.has('external') ? 'external' : undefined;
+                faultLogRef.current.push({ t: eng.getTimeS(), kind: 'storm', nodeId: target, factor: 25, durationS: 15 });
+                if (nodeIds.has('cache')) faultLogRef.current.push({ t: eng.getTimeS(), kind: 'cache' });
+                faultLogVerRef.current += 1;
                 eng.injectRetryStorm(15, target, 25);
                 if (nodeIds.has('cache')) eng.injectCacheExpire();
                 playSimEventSfx('chaos');
                 syncNow();
               }}
               onInjectLatencySpike={(nodeId, factor) => {
+                if (!playingRef.current) return;
+                faultLogRef.current.push({ t: engineRef.current.getTimeS(), kind: 'latency', nodeId, factor, durationS: 12 });
+                faultLogVerRef.current += 1;
                 engineRef.current.injectLatencySpike(nodeId, factor, 12);
                 playSimEventSfx('chaos');
                 syncNow();
               }}
               onInjectCrashApi={() => {
+                if (!playingRef.current) return;
                 const nodes = snapshot.latest.nodes;
                 const healthyApi =
                   nodes.find((n) => n.kind === 'api' && n.status === 'ok') ??
                   nodes.find((n) => n.kind === 'api');
                 if (healthyApi) {
+                  faultLogRef.current.push({ t: engineRef.current.getTimeS(), kind: 'crash', nodeId: healthyApi.id, durationS: 10 });
+                  faultLogVerRef.current += 1;
                   engineRef.current.injectNodeCrash(healthyApi.id, 10);
                   playSimEventSfx('chaos');
                   syncNow();
                 }
               }}
               onInjectCacheExpire={() => {
+                if (!playingRef.current) return;
+                faultLogRef.current.push({ t: engineRef.current.getTimeS(), kind: 'cache' });
+                if (nodeIds.has('db')) {
+                  faultLogRef.current.push({ t: engineRef.current.getTimeS(), kind: 'latency', nodeId: 'db', factor: 6, durationS: 4 });
+                }
+                faultLogVerRef.current += 1;
                 engineRef.current.injectCacheExpire();
                 if (nodeIds.has('db')) engineRef.current.injectLatencySpike('db', 6, 4);
                 playSimEventSfx('cache-expire');
                 syncNow();
               }}
               onClearAllFaults={() => {
+                faultLogRef.current = [];
+                faultLogVerRef.current += 1;
                 engineRef.current.clearAllFaults();
                 playUiAckSfx();
                 syncNow();
@@ -700,16 +783,25 @@ export function App() {
               selectedNodeId={selectedNodeId}
               onSelectNode={setSelectedNodeId}
               onSlowNode={(id) => {
+                if (!playingRef.current) return;
+                faultLogRef.current.push({ t: engineRef.current.getTimeS(), kind: 'latency', nodeId: id, factor: 6, durationS: 10 });
+                faultLogVerRef.current += 1;
                 engineRef.current.injectLatencySpike(id, 6, 10);
                 playSimEventSfx('chaos');
                 syncNow();
               }}
               onCrashNode={(id) => {
+                if (!playingRef.current) return;
+                faultLogRef.current.push({ t: engineRef.current.getTimeS(), kind: 'crash', nodeId: id, durationS: 8 });
+                faultLogVerRef.current += 1;
                 engineRef.current.injectNodeCrash(id, 8);
                 playSimEventSfx('chaos');
                 syncNow();
               }}
               onFastNode={(id) => {
+                if (!playingRef.current) return;
+                faultLogRef.current.push({ t: engineRef.current.getTimeS(), kind: 'boost', nodeId: id, factor: 2, durationS: 12 });
+                faultLogVerRef.current += 1;
                 engineRef.current.boostNode(id, 2, 12);
                 playSimEventSfx('scale-up');
                 syncNow();
@@ -775,7 +867,12 @@ export function App() {
           onFinishToSandbox={() => handleModeChange('sandbox')}
         />
       ) : isLiveMode ? (
-        <TelemetryDock history={snapshot.history} latest={snapshot.latest} events={snapshot.events} />
+        <TelemetryDock
+          history={snapshot.history}
+          ghostHistory={ghostHistory}
+          latest={snapshot.latest}
+          events={snapshot.events}
+        />
       ) : null}
 
       <QuizMascotAgent
@@ -793,8 +890,12 @@ export function App() {
         wafEnabled={mascotWafEnabled}
         hasTls={mascotHasTls}
         canBoom={isLiveMode}
+        simPaused={isLiveMode && !isPlaying}
         onBoomNode={(nodeId) => {
+          if (!playingRef.current) return;
           try {
+            faultLogRef.current.push({ t: engineRef.current.getTimeS(), kind: 'crash', nodeId, durationS: 10 });
+            faultLogVerRef.current += 1;
             engineRef.current.injectNodeCrash(nodeId, 10);
             syncNow();
           } catch {
@@ -804,6 +905,7 @@ export function App() {
         reducedMotion={reducedMotion}
       />
       <CustomCursor reducedMotion={reducedMotion} />
+      {selfTestOpen && <SelfTestModal onClose={() => setSelfTestOpen(false)} />}
       {pendingNav && (
         <ConfirmDialog
           title={mode === 'incident' ? 'Leave active incident quiz?' : 'Reset Custom Architect?'}

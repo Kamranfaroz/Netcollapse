@@ -1112,8 +1112,8 @@ export function StageCanvas({
               </span>
               <span>
                 stress = max(q {(selectedNode.queueFill).toFixed(2)}, lat{' '}
-                {Math.min(1, Math.max(0, (selectedNode.p95Ms / Math.max(1, baselineP95Ms) - 1) / 3)).toFixed(2)}, err{' '}
-                {Math.min(1, selectedNode.errorRate * 2).toFixed(2)})
+                {Math.min(1, Math.max(0, (selectedNode.p95Ms / Math.max(1, baselineP95Ms) - 1) / 4)).toFixed(2)}, err{' '}
+                {Math.min(1, selectedNode.errorRate / 0.2).toFixed(2)})
               </span>
             </div>
           )}
@@ -1123,6 +1123,8 @@ export function StageCanvas({
               <button
                 type="button"
                 className="sys-btn good"
+                disabled={!isPlaying}
+                title={isPlaying ? 'Boost node speed 2× for 12s' : 'Press Play to apply timed boost'}
                 onClick={() => onFastNode?.(selectedNode.id)}
               >
                 FAST 2×
@@ -1137,6 +1139,8 @@ export function StageCanvas({
               <button
                 type="button"
                 className="sys-btn danger"
+                disabled={!isPlaying}
+                title={isPlaying ? 'Slow node 6× for 10s' : 'Press Play to inject timed slow'}
                 onClick={() => onSlowNode(selectedNode.id)}
               >
                 SLOW 6×
@@ -1144,6 +1148,8 @@ export function StageCanvas({
               <button
                 type="button"
                 className="sys-btn danger"
+                disabled={!isPlaying}
+                title={isPlaying ? 'Crash node for 8s' : 'Press Play to inject timed crash'}
                 onClick={() => onCrashNode(selectedNode.id)}
               >
                 CRASH 8S

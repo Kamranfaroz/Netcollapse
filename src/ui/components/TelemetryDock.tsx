@@ -6,29 +6,45 @@ interface SparkProps {
   value: string;
   color: string;
   data: readonly number[];
+  ghostData?: readonly number[];
   maxFloor: number;
   unit?: string;
+  footLeft?: string;
 }
 
-function Sparkline({ label, value, color, data, maxFloor, unit = '' }: SparkProps) {
+function Sparkline({
+  label,
+  value,
+  color,
+  data,
+  ghostData,
+  maxFloor,
+  unit = '',
+  footLeft = '0',
+}: SparkProps) {
   const w = 180;
   const h = 68;
   const pad = 3;
-  const maxVal = Math.max(maxFloor, ...data, 1);
+  const hasGhost = ghostData !== undefined && ghostData.length > 1;
+  const maxVal = Math.max(maxFloor, ...data, ...(hasGhost ? ghostData : []), 1);
 
-  let linePath = '';
-  let areaPath = '';
-  if (data.length > 0) {
-    const stepX = data.length === 1 ? 0 : (w - pad * 2) / (data.length - 1);
-    const pts = data.map((v, i) => {
+  const buildPath = (series: readonly number[]) => {
+    if (series.length === 0) return { line: '', area: '' };
+    const stepX = series.length === 1 ? 0 : (w - pad * 2) / (series.length - 1);
+    const pts = series.map((v, i) => {
       const x = pad + i * stepX;
       const y = h - pad - (Math.max(0, v) / maxVal) * (h - pad * 2);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     });
-    linePath = `M${pts.join(' L')}`;
-    const lastX = pad + (data.length - 1) * stepX;
-    areaPath = `M${pad},${h - pad} L${pts.join(' L')} L${lastX.toFixed(1)},${h - pad} Z`;
-  }
+    const lastX = pad + (series.length - 1) * stepX;
+    return {
+      line: `M${pts.join(' L')}`,
+      area: `M${pad},${h - pad} L${pts.join(' L')} L${lastX.toFixed(1)},${h - pad} Z`,
+    };
+  };
+
+  const main = buildPath(data);
+  const ghost = hasGhost ? buildPath(ghostData) : { line: '', area: '' };
 
   return (
     <div className="spark-card">
@@ -40,11 +56,21 @@ function Sparkline({ label, value, color, data, maxFloor, unit = '' }: SparkProp
       </div>
       <svg className="spark-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
         <line x1={0} y1={h / 2} x2={w} y2={h / 2} stroke="#1f2430" strokeWidth={1} strokeDasharray="3 4" />
-        {areaPath && <path d={areaPath} fill={color} opacity={0.14} />}
-        {linePath && <path d={linePath} fill="none" stroke={color} strokeWidth={1.7} />}
+        {ghost.line && (
+          <path
+            d={ghost.line}
+            fill="none"
+            stroke="#e04f5f"
+            strokeOpacity={0.48}
+            strokeWidth={1.2}
+            strokeDasharray="4 3"
+          />
+        )}
+        {main.area && <path d={main.area} fill={color} opacity={0.14} />}
+        {main.line && <path d={main.line} fill="none" stroke={color} strokeWidth={1.7} />}
       </svg>
       <div className="spark-foot tabular">
-        <span>0</span>
+        <span>{hasGhost ? `${footLeft} · -- no def` : footLeft}</span>
         <span>
           max {maxVal.toFixed(maxVal >= 10 ? 0 : 1)}
           {unit}
@@ -56,11 +82,12 @@ function Sparkline({ label, value, color, data, maxFloor, unit = '' }: SparkProp
 
 export interface TelemetryDockProps {
   history: readonly MetricSample[];
+  ghostHistory?: readonly MetricSample[];
   latest: MetricSample;
   events: readonly SimEventLogEntry[];
 }
 
-export function TelemetryDock({ history, latest, events }: TelemetryDockProps) {
+export function TelemetryDock({ history, ghostHistory, latest, events }: TelemetryDockProps) {
   const logEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -73,21 +100,27 @@ export function TelemetryDock({ history, latest, events }: TelemetryDockProps) {
   const revSeries = history.map((s) => s.revenueLoss);
   const frustSeries = history.map((s) => s.frustration * 100);
 
+  const ghostP95 = ghostHistory?.map((s) => s.p95Ms);
+  const ghostErr = ghostHistory?.map((s) => s.errorRate * 100);
+  const ghostRev = ghostHistory?.map((s) => s.revenueLoss);
+
   return (
     <footer className="telemetry-dock" aria-label="Telemetry and event timeline">
       <div className="spark-grid">
         <Sparkline
-          label="Throughput"
+          label="Arrival Rate"
           value={`${latest.rps.toFixed(0)} rps`}
           color="#22d3ee"
           data={rpsSeries}
           maxFloor={100}
+          footLeft={`ok ${latest.goodputRps.toFixed(0)}/s · 0.5s`}
         />
         <Sparkline
           label="p95 Latency"
           value={`${latest.p95Ms.toFixed(0)} ms`}
           color={latest.p95Ms > 600 ? '#ff2e4c' : latest.p95Ms > 250 ? '#f59e0b' : '#9aaeff'}
           data={p95Series}
+          ghostData={ghostP95}
           maxFloor={200}
           unit="ms"
         />
@@ -96,6 +129,7 @@ export function TelemetryDock({ history, latest, events }: TelemetryDockProps) {
           value={`${(latest.errorRate * 100).toFixed(1)}%`}
           color={latest.errorRate > 0.15 ? '#ff2e4c' : latest.errorRate > 0.03 ? '#f59e0b' : '#6ee7a8'}
           data={errSeries}
+          ghostData={ghostErr}
           maxFloor={20}
           unit="%"
         />
@@ -104,6 +138,7 @@ export function TelemetryDock({ history, latest, events }: TelemetryDockProps) {
           value={`$${latest.revenueLoss.toFixed(0)}`}
           color={latest.revenueLoss > 1000 ? '#ff2e4c' : '#fb923c'}
           data={revSeries}
+          ghostData={ghostRev}
           maxFloor={100}
         />
         <Sparkline

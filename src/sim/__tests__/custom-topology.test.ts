@@ -211,4 +211,28 @@ describe('Custom topology & live node tuning', () => {
       expect(s.conservationDelta).toBe(0);
     }
   });
+
+  it('models encryption (Auth TLS) node queueing latency from real workers and serviceRate', () => {
+    const makeCfg = (serviceRate: number) =>
+      buildCustomSimConfig(
+        [
+          { id: 'tls', kind: 'encryption', label: 'Auth TLS', workers: 2, serviceRate, queueCap: 200, timeoutS: 2.0 },
+          { id: 'api-1', kind: 'api', label: 'API-1', workers: 4, serviceRate: 120, queueCap: 100, timeoutS: 2.0 },
+        ],
+        'tls-service-rate-test',
+        55,
+        createDefaultDefences(),
+      );
+
+    const slow = new SimulationEngine(makeCfg(35));
+    const fast = new SimulationEngine(makeCfg(160));
+    slow.runUntil(12);
+    fast.runUntil(12);
+
+    const slowTls = slow.getLatestSample().nodes.find((n) => n.id === 'tls')!;
+    const fastTls = fast.getLatestSample().nodes.find((n) => n.id === 'tls')!;
+    expect(slowTls.p95Ms).toBeGreaterThan(fastTls.p95Ms * 2);
+    expect(slow.getLatestSample().conservationDelta).toBe(0);
+    expect(fast.getLatestSample().conservationDelta).toBe(0);
+  });
 });

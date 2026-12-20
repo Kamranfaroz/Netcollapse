@@ -698,6 +698,7 @@ export interface QuizMascotAgentProps {
   wafEnabled?: boolean;
   hasTls?: boolean;
   canBoom?: boolean;
+  simPaused?: boolean;
   onBoomNode?: (nodeId: string) => void;
   reducedMotion: boolean;
 }
@@ -717,6 +718,7 @@ export function QuizMascotAgent({
   wafEnabled = false,
   hasTls = false,
   canBoom = false,
+  simPaused = false,
   onBoomNode,
   reducedMotion,
 }: QuizMascotAgentProps) {
@@ -765,8 +767,9 @@ export function QuizMascotAgent({
   teachLineRef.current = teachLine;
   const learnBoomCountRef = useRef(0);
   const learnBoomThresholdRef = useRef(0);
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
+  const isPaused = paused || simPaused;
+  const pausedRef = useRef(isPaused);
+  pausedRef.current = isPaused;
   const hasMovedRef = useRef(hasMoved);
   hasMovedRef.current = hasMoved;
   const sceneRef = useRef<ScenePhase>(scene);
@@ -1073,27 +1076,62 @@ export function QuizMascotAgent({
     };
   }, [startAuditorCycle, clearScheduled, clearPortalTimers]);
 
-  // Clean pause / resume toggle
+  // Clean pause / resume toggle (tracks both mascot pause and simulation pause)
   useEffect(() => {
     if (!pauseMountedRef.current) {
       pauseMountedRef.current = true;
       return;
     }
     clearScheduled();
-    if (paused) {
+    clearPortalTimers();
+    if (isPaused) {
+      // Cancel any in-flight RPG launch so nothing explodes or hangs while paused.
+      if (rpgRafRef.current !== null) {
+        window.cancelAnimationFrame(rpgRafRef.current);
+        rpgRafRef.current = null;
+      }
+      if (rpgChargeTimerRef.current !== null) {
+        window.clearTimeout(rpgChargeTimerRef.current);
+        rpgChargeTimerRef.current = null;
+      }
+      if (boomTimerRef.current !== null) {
+        window.clearTimeout(boomTimerRef.current);
+        boomTimerRef.current = null;
+      }
+      if (fingerTimerRef.current !== null) {
+        window.clearTimeout(fingerTimerRef.current);
+        fingerTimerRef.current = null;
+      }
+      if (restoreTeachTimerRef.current !== null) {
+        window.clearTimeout(restoreTeachTimerRef.current);
+        restoreTeachTimerRef.current = null;
+      }
+      rpgBusyRef.current = false;
+      setFiringRpg(false);
+      setFingerWag(false);
+      setRocketState(null);
+      setBoomFx(null);
+      setPortalPhase('none');
       setScene('auditor-idle');
       setGaze('user');
+      say(simPaused ? 'Simulation paused — press Play to resume.' : 'Paused — press Play to resume.', 'auditor', undefined, 0);
     } else {
       setScene('auditor-idle');
-      setGaze('user');
-      scheduleCycleExit();
+      setGaze(modeRef.current === 'learn' ? 'quiz' : 'user');
+      if (modeRef.current === 'learn' && teachLineRef.current) {
+        say(teachLineRef.current, 'auditor', undefined, 34);
+      } else {
+        setSpeechFull('');
+        setSpeechShown('');
+        scheduleCycleExit();
+      }
     }
-  }, [paused, clearScheduled, scheduleCycleExit]);
+  }, [isPaused, simPaused, clearScheduled, clearPortalTimers, say, scheduleCycleExit]);
 
   // Periodic portal jump to a fresh open spot while idle & unpaused
   useEffect(() => {
     if (
-      paused ||
+      isPaused ||
       isDragging ||
       controlsOpen ||
       isHovered ||
@@ -1109,7 +1147,7 @@ export function QuizMascotAgent({
       portalHopTo(next);
     }, 13000);
     return () => window.clearInterval(id);
-  }, [paused, isDragging, controlsOpen, isHovered, quizActive, firingRpg, mode, portalHopTo]);
+  }, [isPaused, isDragging, controlsOpen, isHovered, quizActive, firingRpg, mode, portalHopTo]);
 
   // Guided Tour (Learn Mode): cancel ambient skits/exits, only speak teaching lines at a crisp pace.
   useEffect(() => {
@@ -1167,7 +1205,7 @@ export function QuizMascotAgent({
     lastWafRef.current = wafEnabled;
     lastTlsRef.current = hasTls;
 
-    if (rpgBusyRef.current) return;
+    if (rpgBusyRef.current || pausedRef.current) return;
 
     const credStarted = !prevCred && hasCredStuffing;
     const ddosStarted = !prevDdos && hasDdos;
@@ -1318,7 +1356,7 @@ export function QuizMascotAgent({
   const hotNodeStatus = hotNode?.status ?? 'ok';
 
   useEffect(() => {
-    if (modeRef.current === 'learn') return;
+    if (modeRef.current === 'learn' || pausedRef.current) return;
     if (!hotNodeId || rpgBusyRef.current) {
       if (systemTier === 'nominal') lastAlertKeyRef.current = '';
       return;
@@ -1460,8 +1498,9 @@ export function QuizMascotAgent({
     const cur = sceneRef.current;
     if (cur !== 'auditor-idle' && cur !== 'auditor-return') return;
     setGaze('squint');
-    // Don't interrupt a line while it is still typing out.
+    // Don't interrupt a line while paused, in learn mode, firing RPG, or still typing out.
     if (
+      pausedRef.current ||
       modeRef.current === 'learn' ||
       rpgBusyRef.current ||
       speechIntervalRef.current !== null
@@ -1515,7 +1554,7 @@ export function QuizMascotAgent({
 
   // BOOM: dramatic charge wind-up + oversized pixel RPG + huge explosion + screen shake!
   const handleBoom = () => {
-    if (rpgBusyRef.current) return;
+    if (rpgBusyRef.current || pausedRef.current) return;
     if (!canBoom) {
       triggerFingerWag();
       return;
@@ -1692,7 +1731,7 @@ export function QuizMascotAgent({
     speechVoice === 'intern' || speechVoice === 'muffled' ? 'INTERN' : 'AUDITOR';
   const attackActive = hasCredStuffing || hasDdos;
   const threatMode: 'none' | 'alert' | 'tls' | 'shielded' =
-    paused || !attackActive
+    isPaused || !attackActive
       ? 'none'
       : wafEnabled
         ? 'shielded'
@@ -1772,12 +1811,26 @@ export function QuizMascotAgent({
           <div
             className={`quiz-ctrl-pill ${onLeftSide ? 'align-left' : 'align-right'}`}
             role="toolbar"
-            aria-label="Auditor controls"
+            aria-label="Auditor mascot controls"
           >
+            <span
+              className="quiz-ctrl-label"
+              title="Auditor mascot — reacts to live stress, attacks, and quizzes. Drag to move."
+            >
+              AUDITOR
+            </span>
             <button
               type="button"
               className={`sys-btn ${paused ? 'ok-active' : 'active'}`}
               style={{ height: 24, padding: '0 8px', fontSize: 10 }}
+              disabled={simPaused}
+              title={
+                simPaused
+                  ? 'Simulation is paused — press Play in the top bar to resume'
+                  : paused
+                    ? 'Resume Auditor roaming & reactions'
+                    : 'Pause Auditor in place'
+              }
               onClick={() => setPaused((p) => !p)}
             >
               {paused ? '▶ Play' : '❚❚ Pause'}
@@ -1786,7 +1839,14 @@ export function QuizMascotAgent({
               type="button"
               className="sys-btn danger"
               style={{ height: 24, padding: '0 8px', fontSize: 10, fontWeight: 700 }}
-              title={canBoom ? 'Fire RPG at a live component and crash it' : 'RPGs blocked in this mode'}
+              disabled={isPaused}
+              title={
+                isPaused
+                  ? 'Disabled while paused — resume Play first'
+                  : canBoom
+                    ? 'Playful chaos: fire RPG at a live node and crash it'
+                    : 'RPGs blocked in this mode'
+              }
               onClick={handleBoom}
             >
               BOOM
@@ -1819,7 +1879,7 @@ export function QuizMascotAgent({
               <button
                 ref={auditorBtnRef}
                 type="button"
-                className={`quiz-actor quiz-auditor variant-${variant} state-${scene} ${paused ? 'is-paused' : ''} ${threatMode === 'alert' ? 'is-threat' : threatMode === 'tls' ? 'is-tls' : threatMode === 'shielded' ? 'is-shielded' : ''} ${portalPhase !== 'none' ? `portal-${portalPhase}` : ''}`}
+                className={`quiz-actor quiz-auditor variant-${variant} state-${scene} ${isPaused ? 'is-paused' : ''} ${threatMode === 'alert' ? 'is-threat' : threatMode === 'tls' ? 'is-tls' : threatMode === 'shielded' ? 'is-shielded' : ''} ${portalPhase !== 'none' ? `portal-${portalPhase}` : ''}`}
                 onPointerDown={handleActorPointerDown}
                 onPointerEnter={handleHover}
                 onPointerLeave={handleLeave}
@@ -1894,7 +1954,7 @@ export function QuizMascotAgent({
               </div>
             )}
 
-            {paused && (
+            {isPaused && (
               <span className="quiz-paused-badge" aria-hidden="true">
                 PAUSED
               </span>

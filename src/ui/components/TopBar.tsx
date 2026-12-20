@@ -134,6 +134,7 @@ export interface TopBarProps {
   onToggleMotion: () => void;
   sfxOn: boolean;
   onToggleSfx: () => void;
+  onOpenSelfTest?: () => void;
   conservationDelta: number;
 }
 
@@ -160,6 +161,7 @@ export function TopBar({
   onToggleMotion,
   sfxOn,
   onToggleSfx,
+  onOpenSelfTest,
   conservationDelta,
 }: TopBarProps) {
   const conservationOk = conservationDelta === 0;
@@ -280,6 +282,21 @@ export function TopBar({
           )}
         </div>
 
+        {mode !== 'incident' && (
+          <button
+            type="button"
+            className="sys-btn mode-quick-btn"
+            title="Jump straight to Incident Commander scored outage drills"
+            onClick={() => {
+              unlockSfx();
+              playUiAckSfx();
+              onModeChange('incident');
+            }}
+          >
+            Incidents
+          </button>
+        )}
+
         {(mode === 'sandbox' || mode === 'learn') && (
           <CustomSelect
             ariaLabel={mode === 'learn' ? 'Guided tour scenario' : 'Architecture preset'}
@@ -362,11 +379,21 @@ export function TopBar({
       )}
 
       <div className="topbar-group">
+        {onOpenSelfTest && (
+          <button
+            type="button"
+            className="sys-btn"
+            onClick={onOpenSelfTest}
+            title="Run live M/M/1 queueing validation in your browser"
+          >
+            M/M/1
+          </button>
+        )}
         <button
           type="button"
           className={`sys-btn ${showBubbles ? 'active' : ''}`}
           onClick={onToggleBubbles}
-          title="Toggle live diagnostic bubbles"
+          title="Bubbles: toggle live diagnostic speech bubbles above nodes"
         >
           BUB
         </button>
@@ -374,7 +401,7 @@ export function TopBar({
           type="button"
           className={`sys-btn ${!reducedMotion ? 'active' : ''}`}
           onClick={onToggleMotion}
-          title="Toggle motion"
+          title="FX: toggle motion & animations"
         >
           FX
         </button>
@@ -382,7 +409,7 @@ export function TopBar({
           type="button"
           className={`sys-btn ${sfxOn ? 'active' : ''}`}
           onClick={onToggleSfx}
-          title="Toggle procedural sound effects"
+          title="SFX: toggle procedural Web Audio sound effects (off by default)"
         >
           SFX
         </button>

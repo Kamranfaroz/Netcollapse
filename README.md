@@ -40,7 +40,7 @@ Verify the full project from a clean checkout:
 
 ```bash
 npm run typecheck
-npm test          # 15 test files, 61 tests
+npm test          # 15 test files, 62 tests
 npm run build     # Outputs static dist/ (base: './')
 ```
 
@@ -107,7 +107,7 @@ Every sprite has its own color signature, idle/hover/tap animations, and procedu
 - **Portal hopping and auto-dodge:** teleports cleanly instead of sliding over nodes, and moves clear of inspectors, quiz modals, docks, and replay logs. Fully draggable with a grounded shadow.
 - **Tap controls:** click him to toggle `Pause / Play`, `BOOM`, or `Reset corner`. Pausing locks him exactly where you placed him.
 - **BOOM launcher:** fires an oversized pixel rocket that shakes the stage and crashes a live node in Sandbox/Custom. He is less cooperative in stricter modes — though in Guided Tour, pushing your luck might eventually pay off.
-- **Live situational reactions:** reacts to node warnings/crashes, Password Stealer attacks (distinguishing missing/crashed Auth TLS, active TLS, and WAF blocks), Evil Botnet floods, and WAF toggles, with procedural pixel-voice blips (`BUB` / `FX` / `SFX` toggles in the top right). Hovering plays his hover animation without cutting off a line mid-sentence; once the full text is on screen, hovering swaps to a fresh remark.
+- **Live situational reactions:** reacts to node warnings/crashes, Password Stealer attacks (distinguishing missing/crashed Auth TLS, active TLS, and WAF blocks), Evil Botnet floods, and WAF toggles, with procedural pixel-voice blips (`BUB` / `FX` / `SFX` toggles in the top right; `SFX` starts off by default). Hovering plays his hover animation without cutting off a line mid-sentence; once the full text is on screen, hovering swaps to a fresh remark. When the simulation or mascot is paused, the Auditor freezes cleanly, shows a `PAUSED` badge, disables `BOOM` and timed faults, and only plays hover animation until Play resumes.
 - **Uninvited visitors:** keep watching while you play — the Auditor is not always alone, and he is quick to silence anyone who talks out of turn. Everything that drops in can be hovered, tapped, or dragged.
 
 ---
@@ -118,7 +118,9 @@ Every graph in NetCollapse is plotted directly from live `SimulationEngine` samp
 
 ### Live HUD Sparklines and Event Timeline
 
-The bottom dock tracks **Throughput** (`rps`), **p95 Latency** (`ms`), **Error Rate** (`%`), **Revenue Loss** (cumulative `$`), and **Frustration** (`%`) alongside the live `03 Timeline` event feed. Colors shift automatically at warning and critical thresholds.
+The bottom dock tracks **Arrival Rate** (`total in · 0.5s`, with separate live `ok X/s` goodput readout so innocent `Source` traffic vs. total bot/retry arrivals stay distinct), **p95 Latency** (`ms`), **Error Rate** (`%`), **Revenue Loss** (cumulative `$`), and **Frustration** (`%`) alongside the live `03 Timeline` event feed. Colors shift automatically at warning and critical thresholds. In Sandbox mode, once a fault runs with any defence turned on, a faint dashed **`-- no def`** ghost baseline replays the exact same seed and fault schedule with defences off behind p95, Error Rate, and Rev Loss.
+
+Click **`M/M/1`** in the top bar at any time to run a live in-browser queueing self-test directly against `SimulationEngine` (`ρ = 0.30, 0.50, 0.70`, checking theory vs. measured `L`, `W`, and `Δ = 0`).
 
 <p align="center">
   <img src="docs/assets/telemetry-graphs.png" alt="Real 3840px UHD telemetry chart from midnight-flash-sale showing p95 latency overlay, throughput, decision trigger at T+29s, peak 1028ms, 4 sparklines, and live event timeline" width="100%" />
@@ -147,7 +149,7 @@ Supported offline inputs (up to `10 MB` / `50,000` entries, with UTF-8 BOM strip
 
 ## Measured Test Results
 
-Run `npm test` to reproduce every number locally (**15 test files, 61 tests passed**).
+Run `npm test` to reproduce every number locally (**15 test files, 62 tests passed**).
 
 ### M/M/1 Analytical Validation (`src/sim/__tests__/mm1.test.ts`)
 
@@ -195,7 +197,20 @@ Unscripted runs across 25 distinct PRNG seeds (`judge-seed-1`..`judge-seed-25`):
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full technical map.
 
 - **Pure simulation core:** `src/sim/` has zero React, DOM, `Date.now()`, or `Math.random()`.
-- **Console polish:** flat obsidian-graphite UI, zero-radius hairline framing, themed scrollbars, inline colored vector icons, machined reticle custom cursor (fine pointers only, hides over text inputs/touch/blur), inline offline SVG favicon, `Space` / `.` / `R` shortcuts, `prefers-reduced-motion` + manual `FX` toggle, and clean layout at `1024px+`.
+- **UI timers note:** `setTimeout`/`setInterval` calls in `src/ui/` are strictly for visual/input polish (button pulses, copy toast, tap expressions, mascot roaming/typing, RPG wind-up). Zero simulation physics run on timers.
+- **Audio (SFX) mapping (`src/ui/sfx.ts`, off by default, muted until `SFX` is toggled on):**
+
+| Function | Real Trigger |
+| :--- | :--- |
+| `playHoverSfx(kind)` / `playMascotTapSfx(kind)` | Hovering or clicking any of the 10 hardware node sprites |
+| `playTierWarningSfx(tier)` | Live system stress tier change (`nominal` / `elevated` / `critical` / `broken`) |
+| `playSimEventSfx(type)` | Engine event: `breaker-trip`, `cache-expire`, `chaos` injection, or `scale-up` boot |
+| `playStealerAlertSfx()` / `Hover` / `Tap` | Password Stealer wave injected, hovered, or tapped |
+| `playUiAckSfx()` / `playInvalidPlacementSfx()` | Defence/mode/config update, or rejected drag placement in Custom Architect |
+| `playPixelSpeechBlip` / `playJudge*` / `playRpg*` / `playPortalJumpSfx` / `playMeme*` | Auditor mascot speech blips, hover/tap, portal hop, and BOOM launcher cues |
+
+- **Assets & licence:** all 16-bit sprites, icons, charts, banners, and Web Audio cues in this repository are original code written for NetCollapse (plus local screenshots captured from our own build). No external asset packs, stock media, CDNs, or third-party fonts are used.
+- **Console polish:** flat obsidian-graphite UI, zero-radius hairline framing, WCAG-checked contrast (`--dim` `>= 5.6:1`), `Incidents` quick-jump button in the top bar, themed scrollbars, inline colored vector icons, machined reticle custom cursor (fine pointers only, hides over text inputs/touch/blur), inline offline SVG favicon, `Space` / `.` / `R` shortcuts, `prefers-reduced-motion` + manual `FX` toggle, and clean layout at `1024px+`.
 - **What this does NOT model:** single-region only (no cross-AZ partitions, TCP slow-start, GC pauses, or Raft/Paxos). Auth TLS models plaintext confidentiality visually while `src/sim/` fails closed (`503`) if an edge node crashes. Browser replay cannot capture live external sites due to browser sandboxing.
 
 ---
