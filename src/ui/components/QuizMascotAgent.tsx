@@ -1564,8 +1564,14 @@ export function QuizMascotAgent({
 
             {fingerWag && (
               <div className="quiz-finger-wag" aria-hidden="true">
-                {/* Side-raised index finger (not middle) with tucked thumb & curled knuckles */}
-                <svg viewBox="0 0 14 18" width={28} height={36} shapeRendering="crispEdges">
+                {/* Mirrored so thumb and index finger sit on the inner side facing the mascot */}
+                <svg
+                  viewBox="0 0 14 18"
+                  width={28}
+                  height={36}
+                  shapeRendering="crispEdges"
+                  style={{ transform: 'scaleX(-1)' }}
+                >
                   <rect x={2} y={0} width={4} height={9} fill="#090b0f" />
                   <rect x={3} y={1} width={2} height={8} fill="#eceef4" />
                   <rect x={0} y={8} width={3} height={5} fill="#090b0f" />

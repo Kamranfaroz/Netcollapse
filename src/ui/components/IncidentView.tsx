@@ -125,6 +125,9 @@ export function IncidentView({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [evaluation, setEvaluation] = useState<IncidentEvaluation | null>(null);
   const [copyStatus, setCopyStatus] = useState<string>('');
+  const [activeFaultEvents, setActiveFaultEvents] = useState<
+    Array<{ id: number; timeS: number; endsAtS: number; nodeId: string; description: string; tag: string; severity: 'warn' | 'crit' }>
+  >([]);
 
   const engineRef = useRef<SimulationEngine>(new SimulationEngine(buildScenarioConfig(scenario, seed)));
   const pendingPacketsRef = useRef<VisualPacketEvent[]>([]);
@@ -150,6 +153,7 @@ export function IncidentView({
       setSelectedNodeId(null);
       setEvaluation(null);
       setCopyStatus('');
+      setActiveFaultEvents([]);
       setPhase('briefing');
       setSample(eng.getLatestSample());
       setHistory([...eng.getHistory()]);
@@ -224,6 +228,39 @@ export function IncidentView({
             eng.runUntil(ev.timeS);
             applyTimedEvent(eng, ev);
             playSimEventSfx(ev.kind === 'cacheExpire' ? 'cache-expire' : 'chaos');
+            const nodeId =
+              ev.nodeId ??
+              (ev.kind === 'cacheExpire'
+                ? 'cache'
+                : ev.kind === 'ddos'
+                  ? 'waf'
+                  : 'db');
+            const tag =
+              ev.kind === 'ddos'
+                ? `BOTS +${ev.ratePerS ?? 200}`
+                : ev.kind === 'cacheExpire'
+                  ? 'TTL EXPIRED'
+                  : ev.kind === 'latencySpike'
+                    ? `SPIKE ×${ev.factor ?? 6}`
+                    : ev.kind === 'nodeCrash'
+                      ? 'CRASHED'
+                      : `RETRY ×${ev.factor ?? 6}`;
+            const severity: 'warn' | 'crit' =
+              ev.kind === 'nodeCrash' || ev.kind === 'retryStorm' || ev.kind === 'ddos'
+                ? 'crit'
+                : 'warn';
+            setActiveFaultEvents((prev) => [
+              ...prev.slice(-3),
+              {
+                id: i,
+                timeS: ev.timeS,
+                endsAtS: ev.timeS + (ev.durationS ?? 8),
+                nodeId,
+                description: ev.description,
+                tag,
+                severity,
+              },
+            ]);
           }
         }
 
@@ -316,6 +353,47 @@ export function IncidentView({
   const def = engineRef.current.getDefences();
   const isPlaying = phase === 'running' || phase === 'resolving';
 
+  // Compute live part-wise incident callouts from fired events + stressed nodes.
+  const incidentCallouts = new Map<string, { label: string; severity: 'warn' | 'crit' }>();
+  const liveFaultEvents = activeFaultEvents.filter((ev) => sample.timeS <= ev.endsAtS + 2);
+  for (const ev of liveFaultEvents) {
+    incidentCallouts.set(ev.nodeId, { label: ev.tag, severity: ev.severity });
+  }
+  for (const n of sample.nodes) {
+    if (n.status === 'crashed') {
+      incidentCallouts.set(n.id, { label: 'CRASH 503', severity: 'crit' });
+    } else if (n.breakerState === 'OPEN') {
+      incidentCallouts.set(n.id, { label: 'BREAKER OPEN', severity: 'crit' });
+    } else if (n.errorRate >= 0.08 && !incidentCallouts.has(n.id)) {
+      incidentCallouts.set(n.id, {
+        label: `ERR ${(n.errorRate * 100).toFixed(0)}%`,
+        severity: 'crit',
+      });
+    } else if (n.queueFill >= 0.45 && !incidentCallouts.has(n.id)) {
+      incidentCallouts.set(n.id, {
+        label: `QUEUE ${(n.queueFill * 100).toFixed(0)}%`,
+        severity: n.queueFill >= 0.75 ? 'crit' : 'warn',
+      });
+    } else if (n.p95Ms >= scenario.baselineP95Ms * 2.5 && !incidentCallouts.has(n.id)) {
+      incidentCallouts.set(n.id, {
+        label: `SLOW ${(n.p95Ms / 1000).toFixed(1)}s`,
+        severity: 'warn',
+      });
+    }
+  }
+
+  const triggerStatus =
+    scenario.trigger.kind === 'errorRate'
+      ? `ERR ${(sample.errorRate * 100).toFixed(1)}% / ${(scenario.trigger.value * 100).toFixed(0)}%`
+      : scenario.trigger.kind === 'p95Ms'
+        ? `P95 ${sample.p95Ms.toFixed(0)}ms / ${scenario.trigger.value}ms`
+        : `T+${sample.timeS.toFixed(1)}s / ${scenario.trigger.value}s`;
+
+  const affectedParts = Array.from(incidentCallouts.entries()).map(([id, info]) => {
+    const name = sample.nodes.find((n) => n.id === id)?.label ?? id.toUpperCase();
+    return { id, name, ...info };
+  });
+
   return (
     <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr) 172px', minHeight: 0 }}>
       {/* Incident Scenario Bar */}
@@ -393,9 +471,32 @@ export function IncidentView({
           allowControls={false}
           rateLimiterEnabled={Boolean(def.rateLimiter?.enabled)}
           cacheCoalescing={Boolean(def.cacheCoalescing)}
+          incidentCallouts={phase !== 'briefing' && phase !== 'complete' ? incidentCallouts : undefined}
           pendingPacketsRef={pendingPacketsRef}
           isPlaying={isPlaying}
         />
+
+        {/* Part-wise live incident activity banner */}
+        {(phase === 'running' || phase === 'resolving') && (
+          <div className="incident-feed" aria-live="polite">
+            <div className="incident-feed-head tabular">
+              <span>{phase === 'running' ? 'MONITORING' : 'MITIGATING'}</span>
+              <span className="incident-feed-trigger">{triggerStatus}</span>
+            </div>
+            {liveFaultEvents.length === 0 ? (
+              <div className="incident-feed-row">
+                <span className="incident-feed-desc">Nominal traffic passing through pipeline</span>
+              </div>
+            ) : (
+              liveFaultEvents.slice(-2).map((ev) => (
+                <div key={ev.id} className={`incident-feed-row is-${ev.severity}`}>
+                  <span className="incident-feed-node">{ev.nodeId.toUpperCase()}</span>
+                  <span className="incident-feed-desc">{ev.description}</span>
+                </div>
+              ))
+            )}
+          </div>
+        )}
 
         {/* Briefing Overlay */}
         {phase === 'briefing' && (
@@ -460,6 +561,19 @@ export function IncidentView({
                   <span>Alert · Triggered at T+{sample.timeS.toFixed(1)}s</span>
                 </div>
                 <h2 className="incident-title">Choose incident response</h2>
+                {affectedParts.length > 0 && (
+                  <div className="incident-affected-strip">
+                    <span className="incident-affected-label">AFFECTED</span>
+                    {affectedParts.slice(0, 5).map((part) => (
+                      <span
+                        key={part.id}
+                        className={`incident-affected-chip is-${part.severity}`}
+                      >
+                        {part.name} · {part.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="incident-body" style={{ paddingTop: 14, paddingBottom: 6 }}>

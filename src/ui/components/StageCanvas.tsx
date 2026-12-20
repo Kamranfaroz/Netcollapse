@@ -87,6 +87,8 @@ export interface StageCanvasProps {
   onRemoveNode?: (nodeId: string) => void;
   rateLimiterEnabled: boolean;
   cacheCoalescing: boolean;
+  /** Optional live per-node incident trigger callouts rendered above affected nodes. */
+  incidentCallouts?: ReadonlyMap<string, { label: string; severity: 'warn' | 'crit' }>;
   /** Mutable packet queue drained smoothly by the stage's rAF loop. */
   pendingPacketsRef: React.MutableRefObject<VisualPacketEvent[]>;
   isPlaying: boolean;
@@ -111,6 +113,7 @@ export function StageCanvas({
   onRemoveNode,
   rateLimiterEnabled,
   cacheCoalescing,
+  incidentCallouts,
   pendingPacketsRef,
   isPlaying,
 }: StageCanvasProps) {
@@ -646,12 +649,19 @@ export function StageCanvas({
           const flaggedId = invalidNodeId ?? rejectedNodeId;
           const isInvalidEdge =
             flaggedId !== null && (edge.from === flaggedId || edge.to === flaggedId);
+          const targetCallout = incidentCallouts?.get(edge.to);
+          const incidentCls =
+            !isInvalidEdge && !breakerOpen && targetCallout
+              ? targetCallout.severity === 'crit'
+                ? 'incident-crit'
+                : 'incident-warn'
+              : '';
           const d = `M${edge.a.x},${edge.a.y} L${edge.b.x},${edge.b.y}`;
           return (
             <g key={edge.id}>
               <path className={`edge-pipe ${isInvalidEdge ? 'invalid' : ''}`} d={d} />
               <path
-                className={`edge-flow ${breakerOpen ? 'tripped' : ''} ${isInvalidEdge ? 'invalid' : ''}`}
+                className={`edge-flow ${breakerOpen ? 'tripped' : ''} ${isInvalidEdge ? 'invalid' : ''} ${incidentCls}`}
                 d={d}
               />
             </g>
@@ -724,7 +734,7 @@ export function StageCanvas({
         )}
 
         {/* Cache Coalescing Latch Badge */}
-        {cacheCoalescing && cacheNode && layout.pos.get('cache') && (
+        {cacheCoalescing && cacheNode && layout.pos.get('cache') && !incidentCallouts?.has('cache') && (
           <g transform={`translate(${layout.pos.get('cache')!.x - 32}, ${layout.pos.get('cache')!.y - 54})`}>
             <rect x={0} y={0} width={64} height={14} fill="#1a1e29" stroke="#8fa6ec" strokeWidth={1} />
             <text
@@ -740,6 +750,45 @@ export function StageCanvas({
             </text>
           </g>
         )}
+
+        {/* Part-wise Incident Trigger / Effect Callouts */}
+        {incidentCallouts &&
+          Array.from(incidentCallouts.entries()).map(([nodeId, callout]) => {
+            const p = layout.pos.get(nodeId);
+            if (!p) return null;
+            const w = Math.max(66, Math.min(132, callout.label.length * 6.1 + 14));
+            const color = callout.severity === 'crit' ? '#e04f5f' : '#d49a3a';
+            const textColor = callout.severity === 'crit' ? '#ffc5cc' : '#f6d38b';
+            return (
+              <g
+                key={`callout-${nodeId}`}
+                transform={`translate(${p.x - w / 2}, ${p.y - 58})`}
+                pointerEvents="none"
+              >
+                <rect
+                  x={0}
+                  y={0}
+                  width={w}
+                  height={16}
+                  fill="rgba(19,22,30,0.96)"
+                  stroke={color}
+                  strokeWidth={1.1}
+                />
+                <text
+                  x={w / 2}
+                  y={11}
+                  textAnchor="middle"
+                  fill={textColor}
+                  fontFamily="ui-monospace, Consolas, monospace"
+                  fontSize={8.2}
+                  fontWeight={700}
+                  letterSpacing="0.06em"
+                >
+                  {callout.label}
+                </text>
+              </g>
+            );
+          })}
 
         {/* Source Emitter Mascot */}
         <NodeCharacter
