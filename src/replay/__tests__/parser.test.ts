@@ -305,4 +305,28 @@ describe('Offline HAR & JSON Access-Log Parser', () => {
     expect(plain.entries[1]!.method).toBe('WARN');
     expect(plain.entries[2]!.status).toBe(200);
   });
+
+  it('rejects non-log JSON datasets instead of fabricating fake GET / 200 entries', () => {
+    const orders = JSON.stringify([
+      {
+        OrderID: 'ORD0000001',
+        OrderDate: '2023-01-31',
+        CustomerID: 'CUST001504',
+        ProductName: 'Drone Mini',
+        TotalAmount: '319.86',
+        OrderStatus: 'Delivered',
+      },
+      {
+        OrderID: 'ORD0000002',
+        OrderDate: '2023-12-30',
+        CustomerID: 'CUST000178',
+        ProductName: 'Microphone',
+        TotalAmount: '259.64',
+        OrderStatus: 'Delivered',
+      },
+    ]);
+    expect(() => parseReplayText(orders)).toThrowError(ReplayParseError);
+    expect(() => parseReplayText('[{"foo":"bar"}]')).toThrowError(ReplayParseError);
+    expect(() => parseReplayText('{"foo":"bar"}\n{"baz":123}\n')).toThrowError(ReplayParseError);
+  });
 });

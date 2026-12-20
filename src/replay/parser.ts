@@ -110,11 +110,17 @@ const PLAIN_LOG_RE =
 const ERROR_LEVEL_RE = /^(error|err|fatal|critical|crit|panic|alert|emerg)$/i;
 const WARN_LEVEL_RE = /^(warn|warning)$/i;
 const KNOWN_LOG_KEYS = [
-  'request', 'url', 'path', 'uri', 'endpoint', 'requestUrl',
+  'request', 'response', 'url', 'path', 'uri', 'endpoint', 'requestUrl',
   'status', 'statusCode', 'code', 'httpStatus',
-  'level', 'severity', 'logLevel', 'message', 'msg', 'error', 'event',
+  'method', 'verb', 'httpMethod',
+  'level', 'severity', 'logLevel', 'message', 'msg', 'error', 'event', 'action',
+  'durationMs', 'latencyMs', 'duration', 'responseTime', 'elapsed', 'rt',
   'request_id', 'requestId',
 ] as const;
+
+function hasLogLikeField(item: Record<string, unknown>): boolean {
+  return KNOWN_LOG_KEYS.some((k) => k in item);
+}
 
 const MONTH_INDEX: Record<string, number> = {
   Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5,
@@ -506,7 +512,7 @@ function tryParseNdjson(text: string): {
     if (!line.startsWith('{')) return null;
     try {
       const obj: unknown = JSON.parse(line);
-      if (!isRecord(obj)) {
+      if (!isRecord(obj) || !hasLogLikeField(obj)) {
         skipped += 1;
         continue;
       }
@@ -655,7 +661,7 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
                           ? parsed.rows
                           : Array.isArray(parsed.hits)
                             ? parsed.hits
-                            : KNOWN_LOG_KEYS.some((k) => k in parsed)
+                            : hasLogLikeField(parsed)
                               ? [parsed]
                               : null
           : null;
@@ -673,13 +679,20 @@ export function parseReplayText(rawText: string, byteSize?: number): ParsedRepla
 
       for (let i = 0; i < limit; i += 1) {
         const item = list[i];
-        if (!isRecord(item)) {
+        if (!isRecord(item) || !hasLogLikeField(item)) {
           skippedInvalid += 1;
           continue;
         }
         const res = parseJsonLogItem(item, i);
         if (res.clamped) clampedTimings += 1;
         rawItems.push(res.raw);
+      }
+
+      if (list.length > 0 && rawItems.length === 0) {
+        throw new ReplayParseError(
+          'UNSUPPORTED_FORMAT',
+          'No HTTP trace or app-log fields found (expected HAR 1.2 or entries with url/path/status/method/level/message).',
+        );
       }
     }
   } else {
