@@ -2588,6 +2588,31 @@ select:focus-visible {
   .sprite-group:hover .pay-moon {
     animation-duration: 1.4s;
   }
+
+  .sprite-group:hover .anim-enc {
+    transform: translateY(-0.9px);
+  }
+
+  .sprite-group:hover .enc-shackle {
+    animation: none;
+    transform: translateY(-1.8px) rotate(-8deg);
+  }
+
+  .sprite-group:hover .enc-led {
+    filter: brightness(1.4);
+  }
+
+  .sprite-group:hover .anim-srv {
+    transform: translateY(-1px) scaleY(1.03);
+  }
+
+  .sprite-group:hover .srv-led {
+    animation-duration: 0.22s;
+  }
+
+  .sprite-group:hover .srv-led-2 {
+    animation-duration: 0.28s;
+  }
 }
 
 /* Critical tempo boost */
@@ -2799,8 +2824,15 @@ body.reduced-motion * {
 }
 
 /* Encryption & Server sprite idle animations */
+.anim-enc,
+.anim-srv {
+  transform-origin: 14px 18px;
+  transition: transform 200ms var(--ease-spring);
+}
+
 .enc-shackle {
-  transform-origin: 14px 8px;
+  transform-origin: 10px 8px;
+  transition: transform 220ms var(--ease-spring);
   animation: encPulse 2.6s ease-in-out infinite;
 }
 

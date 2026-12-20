@@ -1275,8 +1275,8 @@ export function QuizMascotAgent({
     setGaze('squint');
     playRpgChargeSfx();
     const lockText = `Locking warhead on ${targetLabel}...`;
-    const lockReadMs = Math.max(1400, lockText.length * 26 + 700);
-    say(lockText, 'auditor', lockReadMs + 1000);
+    const lockReadMs = Math.max(850, lockText.length * 26 + 260);
+    say(lockText, 'auditor', lockReadMs + 800);
 
     const detonate = (tx: number, ty: number) => {
       setRocketState(null);
@@ -1337,7 +1337,7 @@ export function QuizMascotAgent({
         return;
       }
 
-      const durationMs = 620;
+      const durationMs = 480;
       const startTs = performance.now();
       const arcLift = Math.min(130, Math.max(40, Math.hypot(tx - sx, ty - sy) * 0.24));
 
