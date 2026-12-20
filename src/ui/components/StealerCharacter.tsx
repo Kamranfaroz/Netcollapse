@@ -10,6 +10,9 @@ export interface StealerCharacterProps {
   blocked: boolean;
   showBubbles: boolean;
   reducedMotion: boolean;
+  draggable?: boolean;
+  onBodyPointerDown?: (e: React.PointerEvent<SVGGElement>) => void;
+  onBodyClick?: () => boolean;
 }
 
 const SCALE = 2.6;
@@ -23,6 +26,9 @@ export function StealerCharacter({
   blocked,
   showBubbles,
   reducedMotion,
+  draggable = false,
+  onBodyPointerDown,
+  onBodyClick,
 }: StealerCharacterProps) {
   const [tapBurst, setTapBurst] = useState(0);
   const bodyRef = useRef<SVGGElement | null>(null);
@@ -133,14 +139,16 @@ export function StealerCharacter({
         {/* Interactive pixel villain body */}
         <g
           ref={bodyRef}
-          className={`stealer-body ${blocked ? 'is-blocked' : ''}`}
+          className={`stealer-body ${blocked ? 'is-blocked' : ''} ${draggable ? 'is-draggable' : ''}`}
           role="button"
           tabIndex={0}
-          aria-label="Password Stealer — hover or click"
+          aria-label="Password Stealer — hover, click, or drag to move"
+          onPointerDown={onBodyPointerDown}
           onPointerEnter={(e) => {
             if (e.pointerType === 'mouse') playStealerHoverSfx();
           }}
           onClick={() => {
+            if (onBodyClick && !onBodyClick()) return;
             playStealerTapSfx();
             setTapBurst((n) => n + 1);
           }}

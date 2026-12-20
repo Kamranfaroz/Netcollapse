@@ -280,9 +280,9 @@ export function TopBar({
           )}
         </div>
 
-        {mode === 'sandbox' && (
+        {(mode === 'sandbox' || mode === 'learn') && (
           <CustomSelect
-            ariaLabel="Architecture preset"
+            ariaLabel={mode === 'learn' ? 'Guided tour scenario' : 'Architecture preset'}
             options={PRESET_OPTIONS}
             value={preset}
             onChange={onPresetChange}

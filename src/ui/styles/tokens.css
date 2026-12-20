@@ -3897,8 +3897,22 @@ body.reduced-motion * {
   transform-box: fill-box;
   transform-origin: center;
   cursor: pointer;
+  outline: none;
   animation: stealerProwl 1.8s ease-in-out infinite;
   transition: transform 140ms var(--ease-out);
+}
+
+.stealer-body:focus,
+.stealer-body:focus-visible {
+  outline: none;
+}
+
+.stealer-body.is-draggable {
+  cursor: grab;
+}
+
+.stage-svg.is-dragging .stealer-body {
+  cursor: grabbing;
 }
 
 .stealer-body.is-blocked {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildCustomSimConfig,
   createCustomArchitectPreset,
@@ -34,7 +34,12 @@ import { IncidentView } from './components/IncidentView';
 import { QuizMascotAgent } from './components/QuizMascotAgent';
 import { ReplayPanel } from './components/ReplayPanel';
 import { StageCanvas } from './components/StageCanvas';
-import { TEACH_STEPS, TeachDock, type TeachDemoKind } from './components/TeachDock';
+import {
+  getTeachScenarioLabel,
+  getTeachStepsForPreset,
+  TeachDock,
+  type TeachDemoKind,
+} from './components/TeachDock';
 import { TelemetryDock } from './components/TelemetryDock';
 import { TopBar, type AppMode, type PresetKey } from './components/TopBar';
 
@@ -237,7 +242,7 @@ export function App() {
       resetSimulation(preset, seed, true);
     } else if (next === 'learn') {
       setLearnStepIdx(0);
-      resetSimulation('messaging-app', seed, false);
+      resetSimulation(preset, seed, false);
     } else if (
       next === 'sandbox' &&
       (engineRef.current.config.id === 'custom-architect' || mode === 'learn')
@@ -262,6 +267,9 @@ export function App() {
     } else if (kind === 'slow-db') {
       if (nodeIds.has('db')) eng.injectLatencySpike('db', 12, 8);
       playSimEventSfx('chaos');
+    } else if (kind === 'slow-ext') {
+      if (nodeIds.has('external')) eng.injectLatencySpike('external', 12, 8);
+      playSimEventSfx('chaos');
     } else if (kind === 'scale') {
       eng.scaleApiNodesImmediate(4);
       playSimEventSfx('scale-up');
@@ -271,6 +279,7 @@ export function App() {
 
   const handlePresetChange = (next: PresetKey) => {
     setPreset(next);
+    if (mode === 'learn') setLearnStepIdx(0);
     resetSimulation(next, seed, false);
     playUiAckSfx();
   };
@@ -416,9 +425,10 @@ export function App() {
   const baselineP95Ms = engineRef.current.config.baselineP95Ms ?? 120;
 
   const isLiveMode = mode === 'sandbox' || mode === 'custom' || mode === 'learn';
-  const activeStagePresetId =
-    mode === 'custom' ? 'custom-architect' : mode === 'learn' ? 'messaging-app' : preset;
-  const activeTeachStep = TEACH_STEPS[learnStepIdx] ?? TEACH_STEPS[0]!;
+  const activeStagePresetId = mode === 'custom' ? 'custom-architect' : preset;
+  const teachSteps = useMemo(() => getTeachStepsForPreset(preset), [preset]);
+  const teachScenarioLabel = useMemo(() => getTeachScenarioLabel(preset), [preset]);
+  const activeTeachStep = teachSteps[learnStepIdx] ?? teachSteps[0]!;
   const hasCredStuffing = snapshot.faults.some((f) => f.kind === 'cred-stuffing');
   const systemTier = computeSystemTier(snapshot.latest.nodes, baselineP95Ms);
 
@@ -609,9 +619,11 @@ export function App() {
 
       {mode === 'learn' ? (
         <TeachDock
+          steps={teachSteps}
+          scenarioLabel={teachScenarioLabel}
           stepIdx={learnStepIdx}
           onPrev={() => setLearnStepIdx((i) => Math.max(0, i - 1))}
-          onNext={() => setLearnStepIdx((i) => Math.min(TEACH_STEPS.length - 1, i + 1))}
+          onNext={() => setLearnStepIdx((i) => Math.min(teachSteps.length - 1, i + 1))}
           onSelectStep={setLearnStepIdx}
           onRunDemo={handleRunTeachDemo}
           onFinishToSandbox={() => handleModeChange('sandbox')}

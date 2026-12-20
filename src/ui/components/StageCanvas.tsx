@@ -310,10 +310,10 @@ export function StageCanvas({
   }, [presetId, nodeMap, apiNodes, customPositions]);
 
   const startNodeDrag = useCallback(
-    (nodeId: string, e: React.PointerEvent<SVGRectElement>) => {
+    (nodeId: string, e: React.PointerEvent<SVGElement>, originOverride?: Point) => {
       if (e.button !== 0) return;
       const svg = svgRef.current;
-      const origin = layout.pos.get(nodeId);
+      const origin = originOverride ?? layout.pos.get(nodeId);
       if (!svg || !origin) return;
       const pt = clientToSvgPoint(svg, e.clientX, e.clientY);
       if (!pt) return;
@@ -925,16 +925,20 @@ export function StageCanvas({
                   : (fallbackNode?.label ?? 'API');
           const sx = Math.max(78, Math.min(280, (sourcePos.x + (wafPos?.x ?? sourcePos.x + 110)) * 0.5));
           const sy = sourcePos.y > 260 ? Math.max(76, sourcePos.y - 120) : Math.min(350, sourcePos.y + 124);
+          const stealerPos = customPositions.stealer ?? { x: sx, y: sy };
           return (
             <StealerCharacter
-              x={sx}
-              y={sy}
+              x={stealerPos.x}
+              y={stealerPos.y}
               targetX={targetPos.x}
               targetY={targetPos.y}
               targetLabel={targetLabel}
               blocked={blocked}
               showBubbles={showBubbles}
               reducedMotion={reducedMotion}
+              draggable
+              onBodyPointerDown={(e) => startNodeDrag('stealer', e, stealerPos)}
+              onBodyClick={() => !suppressClickRef.current}
             />
           );
         })()}

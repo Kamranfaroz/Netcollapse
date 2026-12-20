@@ -1,4 +1,6 @@
-export type TeachDemoKind = 'bots' | 'stealer' | 'cache' | 'slow-db' | 'scale';
+import type { PresetKey } from './TopBar';
+
+export type TeachDemoKind = 'bots' | 'stealer' | 'cache' | 'slow-db' | 'slow-ext' | 'scale';
 
 export interface TeachStep {
   id: string;
@@ -11,110 +13,238 @@ export interface TeachStep {
   demoKind?: TeachDemoKind;
 }
 
-export const TEACH_STEPS: readonly TeachStep[] = [
-  {
-    id: 'source',
-    nodeId: 'source',
+interface ScenarioMeta {
+  label: string;
+  pipeline: string;
+  privacyRisk: string;
+  nodes: readonly ('dns' | 'waf' | 'tls' | 'lb' | 'api-1' | 'cache' | 'server' | 'db' | 'external')[];
+  labels?: Partial<Record<'tls' | 'server' | 'external', string>>;
+  descriptions?: Partial<
+    Record<'source' | 'dns' | 'waf' | 'tls' | 'lb' | 'api-1' | 'cache' | 'server' | 'db' | 'external', string>
+  >;
+}
+
+const SCENARIO_META: Record<PresetKey, ScenarioMeta> = {
+  'ecommerce-checkout': {
+    label: 'E-Commerce Checkout',
+    pipeline: 'Source → DNS → WAF → LB → API Pool → Cache → DB / Payment',
+    privacyRisk: 'saved addresses, order history, and stored payment tokens',
+    nodes: ['dns', 'waf', 'lb', 'api-1', 'cache', 'db', 'external'],
+    labels: { external: 'Payment' },
+    descriptions: {
+      source:
+        'Shoppers, checkout retries, bot floods, and password stealers all enter here. Source shows live RPS and flags excess bot or retry traffic.',
+      db: 'Stores orders, inventory counts, and customer accounts. Shield it behind Cache, rate limits, and a circuit breaker so retries never melt disk I/O.',
+      external:
+        'Third-party card processor called during checkout. If it stalls, timeouts hold API workers busy unless a circuit breaker fails fast.',
+    },
+  },
+  'messaging-app': {
+    label: 'Messaging App',
+    pipeline: 'Source → DNS → WAF → TLS Crypto → LB → API Pool → Cache / Msg Broker / DB',
+    privacyRisk: 'private direct messages, contact lists, and session tokens',
+    nodes: ['dns', 'waf', 'tls', 'lb', 'api-1', 'cache', 'server', 'db'],
+    labels: { tls: 'TLS Crypto', server: 'Msg Broker' },
+    descriptions: {
+      source:
+        'Chat clients, reconnect storms, spam bots, and password stealers all start here. Source displays live RPS and surfaces bot or retry surges.',
+      tls: 'Encrypts every HTTPS chat message and checks auth handshakes. Password-stealer sprays spike CPU here because password hashing is intentionally expensive.',
+      server:
+        'Routes live messages between senders and recipients. Guard it with a circuit breaker so broker stalls fail fast instead of locking API workers.',
+    },
+  },
+  'university-portal': {
+    label: 'University Portal',
+    pipeline: 'Source → WAF → Auth TLS → LB → API Pool → Cache / Reg Server / DB',
+    privacyRisk: 'student IDs, grades, schedules, and personal records',
+    nodes: ['waf', 'tls', 'lb', 'api-1', 'cache', 'server', 'db'],
+    labels: { tls: 'Auth TLS', server: 'Reg Server' },
+    descriptions: {
+      source:
+        '9 AM course registration spikes, seat-sniper bots, and password stealers originate here. Watch Source callouts when automated load climbs.',
+      tls: 'Protects student logins and encrypts session traffic. Credential-stuffing attacks hammer this tier and burn CPU verifying bogus passwords.',
+      server:
+        'Processes course enrollment and waitlist locks. Protect it with a circuit breaker so registration stalls do not cascade into total downtime.',
+    },
+  },
+  'payment-gateway': {
+    label: 'Payment Gateway',
+    pipeline: 'Source → LB → API Pool → Payment API',
+    privacyRisk: 'cardholder records, transaction logs, and merchant API credentials',
+    nodes: ['lb', 'api-1', 'external'],
+    labels: { external: 'Payment API' },
+    descriptions: {
+      source:
+        'Merchant checkout calls, webhook retries, and credential stealers enter here. Because there is no WAF or TLS layer in this minimal layout, spikes hit LB immediately.',
+      external:
+        'Downstream bank/payment processor. Without a circuit breaker, slow bank responses tie up every API worker until the whole gateway returns 503s.',
+    },
+  },
+  'read-heavy-catalog': {
+    label: 'Read-Heavy Catalog',
+    pipeline: 'Source → LB → API-1 → Cache → DB',
+    privacyRisk: 'user session preferences, browsing history, and account tokens',
+    nodes: ['lb', 'api-1', 'cache', 'db'],
+    descriptions: {
+      source:
+        'Thousands of product page views, scraper bots, and password stealers enter here. Notice this layout has only one API pod — a single bottleneck under bursts.',
+      cache:
+        'Handles ~95% of reads in milliseconds so the tiny DB stays cool. If TTL expires without coalescing, every concurrent miss slams the DB at once.',
+    },
+  },
+};
+
+const BASE_STEPS: Record<
+  'source' | 'dns' | 'waf' | 'tls' | 'lb' | 'api-1' | 'cache' | 'server' | 'db' | 'external',
+  Omit<TeachStep, 'id' | 'nodeId'>
+> = {
+  source: {
     title: 'Traffic Source',
     role: 'Client Origin',
     howItWorks:
-      'Every request starts here — real users, retry loops, bot floods, and password stealers. Source shows the live RPS and highlights when bots or retries drive excess load.',
-    mascotLine: 'Everything bad starts right here at Source.',
+      'Every request starts here — real users, retry loops, bot floods, and password stealers. Source shows live RPS and flags when bots or retries drive excess load.',
+    mascotLine: 'Everything good and bad starts right here at Source.',
     demoLabel: 'Send Bot Burst',
     demoKind: 'bots',
   },
-  {
-    id: 'dns',
-    nodeId: 'dns',
+  dns: {
     title: 'DNS Resolver',
     role: 'Address Lookup',
     howItWorks:
-      'Translates hostnames into IP addresses at the public edge so clients know where to send traffic before hitting security filters.',
-    mascotLine: 'DNS is the phonebook. Fast, until it is not.',
+      'Translates human-readable domain names (like shop.example.com) into server IP addresses so browsers and apps know where to send requests before reaching the firewall.',
+    mascotLine: 'DNS is the internet phonebook: name in, IP out.',
   },
-  {
-    id: 'waf',
-    nodeId: 'waf',
+  waf: {
     title: 'WAF Firewall',
     role: 'Perimeter Filter',
     howItWorks:
-      'Inspects incoming traffic and drops malicious bots and credential-stuffing sprays before they consume TLS CPU, API workers, or DB connections.',
-    mascotLine: 'WAF blocks bots so your servers stay sane.',
+      'Inspects incoming requests at the edge and blocks bot floods and password-stealing sprays before they reach TLS, API workers, or your database.',
+    mascotLine: 'WAF catches bad bots and stealers at the front door.',
     demoLabel: 'Password Stealer',
     demoKind: 'stealer',
   },
-  {
-    id: 'tls',
-    nodeId: 'tls',
+  tls: {
     title: 'TLS / Encryption',
-    role: 'Crypto Handshake',
+    role: 'Privacy & Crypto',
     howItWorks:
-      'Decrypts HTTPS traffic and validates secure auth sessions. Password-stealer attacks spike CPU here because password hashing is intentionally expensive.',
-    mascotLine: 'Locks keep secrets safe, but hashing burns CPU.',
+      'Encrypts traffic in transit so eavesdroppers cannot read passwords or private data, and verifies login handshakes. Credential stuffing spikes CPU here.',
+    mascotLine: 'TLS locks your data so strangers cannot read it.',
   },
-  {
-    id: 'lb',
-    nodeId: 'lb',
+  lb: {
     title: 'Load Balancer',
     role: 'Traffic Router',
     howItWorks:
-      'Spreads incoming connections evenly across healthy API workers (least in-flight) and stops sending traffic to crashed pods.',
-    mascotLine: 'LB splits the pain across every API bot.',
+      'Distributes incoming requests evenly across healthy API workers (least in-flight) and stops routing to crashed pods so one failure does not take everything down.',
+    mascotLine: 'LB splits the traffic evenly across healthy APIs.',
   },
-  {
-    id: 'api-1',
-    nodeId: 'api-1',
+  'api-1': {
     title: 'API Worker Pool',
     role: 'Compute Tier',
     howItWorks:
-      'Each API pod has a fixed worker count and queue cap. Its side gauge fills strictly from live worker busy fraction and queue depth. Timeouts release stuck workers.',
-    mascotLine: 'Watch that side gauge climb under load.',
+      'Runs application logic with a fixed worker count and queue cap. Its side gauge fills from exact live worker load and queue depth. Timeouts free stuck workers.',
+    mascotLine: 'Watch the side gauge fill from real worker load.',
     demoLabel: 'Scale to 4 Pods',
     demoKind: 'scale',
   },
-  {
-    id: 'cache',
-    nodeId: 'cache',
+  cache: {
     title: 'Hot-Key Cache',
     role: 'Fast Read Layer',
     howItWorks:
-      'Serves popular reads in milliseconds before touching the DB. When TTL expires without coalescing, every miss stampedes the database at once.',
-    mascotLine: 'Cache is cheap speed until TTL hits zero.',
+      'Serves popular reads in milliseconds before touching the DB. When TTL expires without coalescing, every concurrent miss stampedes the database at once.',
+    mascotLine: 'Cache keeps reads fast until TTL hits zero.',
     demoLabel: 'Expire Cache',
     demoKind: 'cache',
   },
-  {
-    id: 'server',
-    nodeId: 'server',
+  server: {
     title: 'App / Broker Server',
-    role: 'Internal Service',
+    role: 'Domain Service',
     howItWorks:
-      'Handles specialized backend work like message routing or seat registration. Guard it with a circuit breaker so stalls fail fast instead of piling up.',
-    mascotLine: 'Brokers stall quietly, then take APIs down.',
+      'Handles specialized stateful work behind the API tier. Guard it with a circuit breaker so stalls fail fast instead of backing up every worker queue.',
+    mascotLine: 'Guard internal servers with a breaker before they stall.',
   },
-  {
-    id: 'db',
-    nodeId: 'db',
+  db: {
     title: 'Primary Database',
     role: 'Persistence Tier',
     howItWorks:
-      'The hardest component to scale horizontally. Shield it behind Cache, rate limits, and a circuit breaker so retries never melt disk I/O.',
-    mascotLine: 'Protect the DB. Always protect the DB.',
+      'Stores permanent records and is the hardest tier to scale horizontally. Shield it with Cache, rate limits, and a circuit breaker so bursts never melt disk I/O.',
+    mascotLine: 'Always protect the DB. Slow disk melts everything.',
     demoLabel: 'Slow DB ×12',
     demoKind: 'slow-db',
   },
-  {
+  external: {
+    title: 'External 3rd-Party API',
+    role: 'Upstream Dependency',
+    howItWorks:
+      'Outside service you do not control (such as a payment network). If it slows down, a circuit breaker stops waiting threads from piling up inside your APIs.',
+    mascotLine: 'Never trust a slow 3rd party without a breaker.',
+    demoLabel: 'Slow API ×12',
+    demoKind: 'slow-ext',
+  },
+};
+
+export function getTeachScenarioLabel(preset: PresetKey): string {
+  return SCENARIO_META[preset].label;
+}
+
+export function getTeachStepsForPreset(preset: PresetKey): readonly TeachStep[] {
+  const meta = SCENARIO_META[preset];
+  const hasWaf = meta.nodes.includes('waf');
+  const hasTls = meta.nodes.includes('tls');
+
+  const steps: TeachStep[] = [
+    {
+      id: 'source',
+      nodeId: 'source',
+      ...BASE_STEPS.source,
+      howItWorks: meta.descriptions?.source ?? BASE_STEPS.source.howItWorks,
+    },
+  ];
+
+  for (const nodeId of meta.nodes) {
+    const base = BASE_STEPS[nodeId];
+    const customLabel =
+      nodeId === 'tls' || nodeId === 'server' || nodeId === 'external'
+        ? meta.labels?.[nodeId]
+        : undefined;
+    steps.push({
+      id: nodeId,
+      nodeId,
+      ...base,
+      title: customLabel ? `${base.title} (${customLabel})` : base.title,
+      howItWorks: meta.descriptions?.[nodeId] ?? base.howItWorks,
+    });
+  }
+
+  // Dedicated security & privacy lesson tied to the draggable Password Stealer villain.
+  const stealerDefence = hasWaf
+    ? 'Enable WAF to block his keys at the perimeter'
+    : 'Add a WAF in Custom mode or cap bursts with the Rate Limiter';
+  steps.push({
+    id: 'stealer',
+    nodeId: hasTls ? 'tls' : hasWaf ? 'waf' : 'api-1',
+    title: 'Password Stealer & Privacy',
+    role: 'Security Threat',
+    howItWorks: `Credential stuffing tries leaked email/password lists at high speed against logins. If unblocked, attackers hijack accounts — causing loss of privacy (${meta.privacyRisk}) while burning CPU and queues. ${stealerDefence}${hasTls ? ', while TLS encrypts real passwords in transit' : ''}.`,
+    mascotLine: 'Stealers cause account takeovers and loss of privacy. Turn on WAF!',
+    demoLabel: 'Password Stealer',
+    demoKind: 'stealer',
+  });
+
+  steps.push({
     id: 'overview',
     nodeId: null,
     title: 'How They Work Together',
-    role: 'Full Pipeline',
-    howItWorks:
-      'Traffic flows left to right: Source → DNS → WAF → TLS → LB → API Pool → Cache / Server / DB. Defences stop failures from cascading backwards: filter bad traffic at the edge, coalesce cache misses, and trip breakers before queues saturate.',
-    mascotLine: 'Class dismissed. Go break Sandbox mode.',
-  },
-];
+    role: meta.label,
+    howItWorks: `Traffic flows left to right: ${meta.pipeline}. Edge filters stop bots and password stealers before they leak private data or overload compute, Cache shields the DB, and circuit breakers keep one slow tier from cascading across the whole app.`,
+    mascotLine: `Tour complete for ${meta.label}. Pick another scenario or try Sandbox!`,
+  });
+
+  return steps;
+}
 
 export interface TeachDockProps {
+  steps: readonly TeachStep[];
+  scenarioLabel: string;
   stepIdx: number;
   onPrev: () => void;
   onNext: () => void;
@@ -124,6 +254,8 @@ export interface TeachDockProps {
 }
 
 export function TeachDock({
+  steps,
+  scenarioLabel,
   stepIdx,
   onPrev,
   onNext,
@@ -131,23 +263,26 @@ export function TeachDock({
   onRunDemo,
   onFinishToSandbox,
 }: TeachDockProps) {
-  const step = TEACH_STEPS[stepIdx] ?? TEACH_STEPS[0]!;
+  const step = steps[stepIdx] ?? steps[0]!;
   const isFirst = stepIdx === 0;
-  const isLast = stepIdx === TEACH_STEPS.length - 1;
+  const isLast = stepIdx === steps.length - 1;
 
   return (
     <footer className="teach-dock" aria-label="Guided architecture tour">
       <div className="teach-dock-main">
         <div className="teach-dock-head">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <span className="teach-step-idx tabular">
-              {String(stepIdx + 1).padStart(2, '0')} / {String(TEACH_STEPS.length).padStart(2, '0')}
+              {String(stepIdx + 1).padStart(2, '0')} / {String(steps.length).padStart(2, '0')}
             </span>
             <h2 className="teach-title">{step.title}</h2>
             <span className="teach-role">{step.role}</span>
+            <span className="teach-role" style={{ color: 'var(--dim)' }}>
+              {scenarioLabel}
+            </span>
           </div>
           <div className="teach-dots" role="tablist" aria-label="Tour steps">
-            {TEACH_STEPS.map((s, i) => (
+            {steps.map((s, i) => (
               <button
                 key={s.id}
                 type="button"
