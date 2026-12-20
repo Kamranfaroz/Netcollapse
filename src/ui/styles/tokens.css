@@ -416,45 +416,9 @@ select:focus-visible {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .mode-menu-item:hover:not(.is-active),
-  .mode-menu-toggle:hover {
+  .mode-menu-item:hover:not(.is-active) {
     background: rgba(255, 255, 255, 0.04);
   }
-}
-
-.mode-menu-divider {
-  height: 1px;
-  background: var(--line);
-  margin: 5px 0;
-}
-
-.mode-menu-toggle {
-  width: 100%;
-  appearance: none;
-  border: 0;
-  background: transparent;
-  padding: 6px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--tx-2);
-  cursor: pointer;
-}
-
-.mode-menu-pill {
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  padding: 1px 5px;
-  border: 1px solid var(--line-2);
-  color: var(--dim);
-}
-
-.mode-menu-pill.is-on {
-  border-color: rgba(76, 195, 138, 0.5);
-  color: var(--ok);
-  background: rgba(76, 195, 138, 0.08);
 }
 
 /* Guided Teaching Mode Dock & Stage Spotlight */

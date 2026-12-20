@@ -164,7 +164,7 @@ export function TopBar({
           </button>
 
           {menuOpen && (
-            <div className="mode-menu-pop" role="menu" aria-label="Modes and display settings">
+            <div className="mode-menu-pop" role="menu" aria-label="Modes">
               <div className="mode-menu-sec">MODES</div>
               {MODE_OPTIONS.map((item) => {
                 const isActive = mode === item.mode;
@@ -185,45 +185,6 @@ export function TopBar({
                   </button>
                 );
               })}
-
-              <div className="mode-menu-divider" />
-              <div className="mode-menu-sec">DISPLAY &amp; AUDIO</div>
-              <button
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={showBubbles}
-                className="mode-menu-toggle"
-                onClick={onToggleBubbles}
-              >
-                <span>Node Bubbles</span>
-                <span className={`mode-menu-pill ${showBubbles ? 'is-on' : ''}`}>
-                  {showBubbles ? 'ON' : 'OFF'}
-                </span>
-              </button>
-              <button
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={!reducedMotion}
-                className="mode-menu-toggle"
-                onClick={onToggleMotion}
-              >
-                <span>Motion FX</span>
-                <span className={`mode-menu-pill ${!reducedMotion ? 'is-on' : ''}`}>
-                  {!reducedMotion ? 'ON' : 'OFF'}
-                </span>
-              </button>
-              <button
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={sfxOn}
-                className="mode-menu-toggle"
-                onClick={onToggleSfx}
-              >
-                <span>Sound FX</span>
-                <span className={`mode-menu-pill ${sfxOn ? 'is-on' : ''}`}>
-                  {sfxOn ? 'ON' : 'OFF'}
-                </span>
-              </button>
             </div>
           )}
         </div>
@@ -310,11 +271,27 @@ export function TopBar({
       <div className="topbar-group">
         <button
           type="button"
+          className={`sys-btn ${showBubbles ? 'active' : ''}`}
+          onClick={onToggleBubbles}
+          title="Toggle live diagnostic bubbles"
+        >
+          BUB
+        </button>
+        <button
+          type="button"
+          className={`sys-btn ${!reducedMotion ? 'active' : ''}`}
+          onClick={onToggleMotion}
+          title="Toggle motion"
+        >
+          FX
+        </button>
+        <button
+          type="button"
           className={`sys-btn ${sfxOn ? 'active' : ''}`}
           onClick={onToggleSfx}
           title="Toggle procedural sound effects"
         >
-          {sfxOn ? 'SFX' : 'MUTE'}
+          SFX
         </button>
         {!conservationOk && (
           <span
